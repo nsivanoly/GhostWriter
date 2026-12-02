@@ -38,6 +38,23 @@ final class GroqWhisperRouter: @unchecked Sendable {
         var limits: [Window: Double] = [:]      // learned from 429 bodies
     }
 
+    /// A Diagnostics test aid: pretend Groq's allowance is nearly spent, to watch the app switch
+    /// models, lengthen segments or go on-device without waiting for a real limit. Session-only
+    /// by design (never saved), so it can't be left on by mistake across launches.
+    enum Simulation: String, CaseIterable, Identifiable {
+        case off = "Off"
+        case chosenLow = "Chosen model near its limit"
+        case allLow = "All Groq models near their limit"
+        var id: String { rawValue }
+    }
+
+    private static let simLock = NSLock()
+    private static var _simulation = Simulation.off
+    static var simulation: Simulation {
+        get { simLock.lock(); defer { simLock.unlock() }; return _simulation }
+        set { simLock.lock(); _simulation = newValue; simLock.unlock() }
+    }
+
     private let lock = NSLock()
     private var ledgers: [String: Ledger] = [:]
     private let quota: TranscriptionQuota
@@ -119,6 +136,7 @@ final class GroqWhisperRouter: @unchecked Sendable {
     /// request share and its audio-time share of the hour/day (audio only once a limit is known).
     /// 0 when nothing is known yet.
     func strain(candidates: [String], now: Date = Date()) -> Double {
+        if Self.simulation != .off { return 0.9 }
         let values: [Double] = candidates.map { model in
             var v = quota.usedFraction(model: model, now: now) ?? 0
             let limits: [Window: Double] = { lock.lock(); defer { lock.unlock() }; return ledgers[model]?.limits ?? [:] }()
@@ -133,7 +151,12 @@ final class GroqWhisperRouter: @unchecked Sendable {
     /// Pick the model for a segment of `seconds` audio, or say why none has room.
     func route(candidates: [String], seconds: Double, now: Date = Date()) -> Decision {
         var firstReason: TranscriptionQuota.Reason?
-        for model in candidates {
+        let sim = Self.simulation
+        for (index, model) in candidates.enumerated() {
+            if sim == .allLow || (sim == .chosenLow && index == 0) {
+                firstReason = firstReason ?? .low(remaining: 2, limit: 100)
+                continue
+            }
             if let r = quota.reasonToAvoidCloud(model: model, now: now) {
                 firstReason = firstReason ?? r
                 continue
