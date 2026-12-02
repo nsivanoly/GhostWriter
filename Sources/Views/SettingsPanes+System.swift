@@ -236,7 +236,7 @@ struct DiagnosticsPane: View {
             }
 
             SettingsGroup("Reliability") {
-                Text("When a Groq request fails, GhostWriter automatically retries meeting segments and — if offline fallback is on (AI & Models → On-Device & Fallback) — transcribes on-device so you don't lose audio. Every failed call is recorded above with its HTTP status and the server's reason. The same log is also in Console.app under the app's subsystem.")
+                Text("When a Groq request fails, GhostWriter automatically retries meeting segments and — if offline fallback is on (Transcription → Engines) — transcribes on-device so you don't lose audio. Every failed call is recorded above with its HTTP status and the server's reason. The same log is also in Console.app under the app's subsystem.")
                     .font(.caption).foregroundColor(.secondary)
             }
         }

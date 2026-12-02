@@ -3,8 +3,8 @@ import SwiftUI
 // MARK: - WhisperKit Settings
 //
 // The on-device Whisper controls: enable, pick a model, download it (with progress), load
-// or delete it, and run a quick speed check. Lives in Settings ▸ General ▸ On-Device &
-// Fallback, between the Groq quota switch and Apple's recognizer.
+// or delete it, and run a quick speed check. Lives in Settings ▸ Transcription ▸ Whisper on
+// this Mac; the rarely-changed options sit under Advanced.
 
 struct WhisperKitSettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
@@ -24,10 +24,12 @@ struct WhisperKitSettingsView: View {
                 }
                 refresh()
             }
-        Text("The same Whisper family as Groq, so names and accents come out far better than Apple's engine, with no network and no quota. It runs about 10× faster than real time on Apple silicon. Where it sits in the order is set above; if it isn't downloaded, is still loading, fails, or can't keep up, that segment moves to the next engine.")
+        Text("The same Whisper family as Groq, run on this Mac — no network, no quota, about 10× faster than real time. Its place in the order is set under Engines; a segment moves on if the model isn't ready, fails or can't keep up.")
             .font(.caption).foregroundColor(.secondary)
 
         if settings.whisperKitEnabled {
+            Divider()
+
             Picker("Model", selection: $settings.whisperKitModel) {
                 ForEach(WhisperKitModel.all) { Text("\($0.title) · \($0.sizeMB) MB").tag($0.id) }
             }
@@ -52,16 +54,22 @@ struct WhisperKitSettingsView: View {
                 Text(testResult).font(.caption).foregroundColor(.secondary).textSelection(.enabled)
             }
 
-            Stepper(value: $settings.whisperKitUnloadMinutes, in: 0...120, step: 5) {
-                Text(settings.whisperKitUnloadMinutes == 0
-                     ? "Keep the model in memory"
-                     : "Free the model's memory after \(settings.whisperKitUnloadMinutes) min idle")
+            DisclosureGroup("Advanced") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Stepper(value: $settings.whisperKitUnloadMinutes, in: 0...120, step: 5) {
+                        Text(settings.whisperKitUnloadMinutes == 0
+                             ? "Keep the model in memory"
+                             : "Free memory after \(settings.whisperKitUnloadMinutes) min idle")
+                    }
+                    Text("A loaded model holds about 1 GB of RAM and reloads in the background when next needed; segments meanwhile use the next engine.")
+                        .font(.caption).foregroundColor(.secondary)
+
+                    Toggle("Filter uncertain speech", isOn: $settings.whisperKitFilterUncertain)
+                    Text("Off: Whisper keeps whatever it hears, so Tamil or mixed-language speech shows up instead of leaving gaps (an odd invented word on music can slip through). On: Whisper drops segments it is unsure of — fewer invented words, more gaps. Loops and lone “Thank you.” results are removed either way.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                .padding(.top, 6)
             }
-            Toggle("Filter uncertain speech", isOn: $settings.whisperKitFilterUncertain)
-            Text("Off (default): Whisper keeps whatever it hears, so speech in a language it's weak in — Tamil, or a call that mixes languages — shows up instead of leaving gaps; the odd invented word on music or near-silence can slip through. On: Whisper's own confidence checks drop segments it's unsure of — fewer invented words, but real speech in a hard language is often lost. Repeated-phrase loops and lone \"Thank you.\" results are removed either way.")
-                .font(.caption).foregroundColor(.secondary)
-            Text("A loaded model holds roughly 1 GB of RAM. It reloads in the background the next time it's needed — segments in the meantime use Apple's recognizer.")
-                .font(.caption).foregroundColor(.secondary)
         }
         // Loading and downloading finish in the background, so keep the status row honest
         // while this pane is on screen.

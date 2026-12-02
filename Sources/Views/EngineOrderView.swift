@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Engine Order
 //
-// Settings ▸ General ▸ On-Device & Fallback: arrange which transcription engine goes first,
+// Settings ▸ Transcription ▸ Engines: arrange which transcription engine goes first,
 // second and third. The first that works for a segment wins; the next is the fallback.
 
 struct EngineOrderView: View {
@@ -11,7 +11,7 @@ struct EngineOrderView: View {
     private var order: [EngineTier] { EngineOrder.parse(settings.transcriptionOrder) }
 
     var body: some View {
-        Text("Transcription engine order").font(.headline)
+        Text("Order").font(.subheadline.weight(.semibold))
         VStack(spacing: 6) {
             ForEach(Array(order.enumerated()), id: \.element) { index, tier in
                 HStack(spacing: 10) {
@@ -32,7 +32,7 @@ struct EngineOrderView: View {
             }
         }
         HStack {
-            Text("Each segment goes to the first engine that is switched on and works; if it fails, the next one takes over. Put Whisper on this Mac first to keep audio off the cloud and spare Groq's daily limit, or Groq first for the best accuracy.")
+            Text("The first engine that is on and works handles each segment; if it fails, the next takes over. Whisper on this Mac first keeps audio off the cloud; Groq first gives the best accuracy.")
                 .font(.caption).foregroundColor(.secondary)
             Spacer()
             Button("Reset") { settings.transcriptionOrder = EngineOrder.defaultRaw }

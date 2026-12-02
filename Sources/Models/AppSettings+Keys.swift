@@ -258,7 +258,7 @@ extension AppSettings {
         static let digestWeekday                   = 2       // Monday
         static let staleRelationshipDays           = 30
         static let translateToEnglish              = true   // speech in any language → English text
-        static let transcriptionLanguage           = "en"   // English output; blank = auto-detect (see Settings ▸ AI & Models ▸ Language)
+        static let transcriptionLanguage           = "en"   // English output; blank = auto-detect (see Settings ▸ Transcription ▸ Language)
         static let dictationHistoryOn              = true
         static let dictationHistoryLimit           = 20
         static let captionLingerSeconds: Double    = 6.0

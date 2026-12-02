@@ -65,7 +65,7 @@ struct DictationPane: View {
                         defaultValue: AppSettings.Default.streamChunkSeconds
                     )
                 }
-                Text("Transcription language lives in AI & Models → Models, since it applies to meetings too.")
+                Text("Transcription language lives in Transcription → Language, since it applies to meetings too.")
                     .font(.caption).foregroundColor(.secondary)
             }
 
