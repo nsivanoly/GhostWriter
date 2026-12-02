@@ -142,8 +142,9 @@ actor WhisperKitEngine {
 
     /// Transcribe 16 kHz / 16-bit / mono PCM. Throws when the model isn't loaded (the caller
     /// then uses Apple's engine) — loading happens in the background, never mid-segment.
-    func transcribe(pcm: Data, variant: String, language: String, hints: [String],
-                    idleUnloadMinutes: Int) async throws -> String {
+    func transcribe(pcm: Data, variant: String, language: String, glossary: [String],
+                    idleUnloadMinutes: Int, translate: Bool = false,
+                    filterUncertain: Bool = false) async throws -> String {
         guard Self.isDownloaded(variant) else { throw EngineError.notDownloaded }
         guard let pipe = pipeline, loadedVariant == variant else {
             warmUp(variant: variant)
@@ -152,11 +153,29 @@ actor WhisperKitEngine {
         let samples = Self.floats(from: pcm)
         guard !samples.isEmpty else { throw EngineError.noAudio }
 
-        var options = DecodingOptions(task: .transcribe, language: Self.whisperLanguage(language),
-                                      temperature: 0, usePrefillPrompt: true, detectLanguage: language.isEmpty,
-                                      skipSpecialTokens: true, withoutTimestamps: true)
+        // English output: decode as English whatever is spoken — what Groq does with the language
+        // set to English. (Whisper's own translate task and per-segment language detection both
+        // proved less reliable on mixed-language audio.) Otherwise use the chosen language, or
+        // detect it when blank.
+        let languageCode = translate ? "en" : Self.whisperLanguage(language)
+        var options = DecodingOptions(task: .transcribe, language: languageCode,
+                                      temperature: 0, usePrefillPrompt: true, detectLanguage: languageCode == nil,
+                                      skipSpecialTokens: true, withoutTimestamps: false)
+        // Whisper's confidence gates (no-speech, log-prob) throw away any segment it is unsure
+        // of — which is most speech in a language the model is weak in, or a call that mixes
+        // languages — leaving empty gaps. By default keep what it hears; the repetition guard (a
+        // compression-ratio check that re-decodes at a higher temperature) still catches loops,
+        // and `WhisperKitText.clean` drops silence hallucinations. `filterUncertain` restores
+        // Whisper's own gates (its defaults) for fewer invented words at the cost of gaps.
+        options.noSpeechThreshold = filterUncertain ? 0.6 : nil
+        options.logProbThreshold = filterUncertain ? -1.0 : nil
+        options.firstTokenLogProbThreshold = filterUncertain ? -1.5 : nil
+        options.compressionRatioThreshold = 2.4
+        options.temperatureFallbackCount = 5
+        // Long audio (an imported recording) is split on silence instead of decoded as one run.
+        if samples.count > 30 * 16_000 { options.chunkingStrategy = .vad }
         if let tokenizer = pipe.tokenizer {
-            let prompt = WhisperKitText.prompt(hints: hints)
+            let prompt = WhisperKitText.prompt(glossary: glossary)
             if !prompt.isEmpty {
                 let ids = tokenizer.encode(text: " " + prompt).filter { $0 < tokenizer.specialTokens.specialTokenBegin }
                 options.promptTokens = [tokenizer.specialTokens.startOfPreviousToken] + ids.prefix(120)

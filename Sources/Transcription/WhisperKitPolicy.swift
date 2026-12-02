@@ -82,16 +82,37 @@ enum WhisperKitText {
     /// whitespace, and return "" for a lone silence hallucination.
     static func clean(_ raw: String) -> String {
         var text = raw
-        for pattern in [#"\[[^\]]*\]"#, #"\([^)]*\)"#, #"<\|[^|]*\|>"#] {
+        for pattern in [#"\[[^\]]*\]"#, #"\([^)]*\)"#, #"<\|[^|]*\|>"#, #"\*[^*\n]{0,40}\*"#, #"[♪♫]+"#] {
             text = text.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
         }
         text = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        text = collapseRepeats(text)
         let bare = text.lowercased().trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespaces))
         return hallucinations.contains(bare) ? "" : text
     }
 
-    /// The prompt handed to Whisper to bias spelling: glossary terms and recent proper nouns.
-    static func prompt(hints: [String]) -> String {
-        hints.prefix(40).joined(separator: ", ")
+    /// Whisper sometimes loops ("I am not eating. I am not eating. …"). Keep a sentence at most
+    /// twice in a row.
+    static func collapseRepeats(_ text: String) -> String {
+        var out: [Substring] = []
+        var run = 0
+        for sentence in text.split(omittingEmptySubsequences: true, whereSeparator: { ".!?".contains($0) }) {
+            let key = sentence.trimmingCharacters(in: .whitespaces).lowercased()
+            if let last = out.last, last.trimmingCharacters(in: .whitespaces).lowercased() == key { run += 1 } else { run = 1 }
+            if run <= 2 { out.append(sentence) }
+        }
+        let joined = out.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ". ")
+        // Nothing was repeated → return the text untouched (keeps its original punctuation).
+        return out.count == text.split(omittingEmptySubsequences: true, whereSeparator: { ".!?".contains($0) }).count ? text : joined + "."
+    }
+
+    /// The prompt handed to Whisper to bias spelling — the user's glossary terms only, as a
+    /// short natural phrase. Whisper treats the prompt as text that came just before the
+    /// audio, so a long list of loose words (e.g. capitalized words scraped from the recent
+    /// transcript) makes it garble, truncate or recite the list instead of transcribing.
+    /// Empty when there is no glossary.
+    static func prompt(glossary terms: [String]) -> String {
+        let list = terms.prefix(25).joined(separator: ", ")
+        return list.isEmpty ? "" : "Glossary: \(list)."
     }
 }

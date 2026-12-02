@@ -42,6 +42,8 @@ A build-and-deploy script is provided:
 ### On-device Whisper (optional)
 To keep transcripts accurate when Groq is unavailable or its daily limit is spent, open **Settings → General → On-Device & Fallback**, turn on **On-device Whisper (WhisperKit)**, pick a model (Large v3 Turbo is the recommended balance) and press **Download**. The first download is a few hundred MB and is never fetched silently. **Test speed** speaks a sentence and transcribes it on your Mac. By default the order is Groq → Whisper on this Mac → Apple — rearrange it with the arrows under **Transcription engine order** (e.g. Whisper on this Mac first to keep audio local); the menu and the note's *Transcription Sources* show which one handled each part. Delete the model any time to free the disk space.
 
+The Start Meeting dialog has a **Transcribe with** row — it starts on the first engine in your order; pick another for this meeting only. Import Audio and **Re-transcribe → new note** offer the same choice.
+
 ### Quick Notes
 Press **⌃⌥J** anywhere to dictate a thought — press again to save, Esc to discard. The note is transcribed, lightly polished, and timestamped into one file per day (`QuickNotes_2026-07-05.md`) in a dedicated Quick Notes folder, with an optional "saved" notification that opens the file. Kept apart from meeting notes so history and Ask Your Notes stay meetings-only.
 

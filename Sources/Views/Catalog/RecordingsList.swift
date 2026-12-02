@@ -92,9 +92,7 @@ struct RecordingsList: View {
                     if let note = rec.note {
                         Button { NotesViewerWindowController.present(fileURL: store.url(of: note)) } label: { Label("Open linked note", systemImage: "doc.text") }
                     }
-                    if !AppSettings.shared.localOnlyMode {
-                        Button { regenerate(rec) } label: { Label("Re-transcribe → new note", systemImage: "arrow.triangle.2.circlepath") }
-                    }
+                    RetranscribeMenu { regenerate(rec, engine: $0) }
                     Divider()
                     Button(role: .destructive) { delete(rec) } label: { Label("Delete recording", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -128,12 +126,12 @@ struct RecordingsList: View {
         }
     }
 
-    private func regenerate(_ rec: Rec) {
+    private func regenerate(_ rec: Rec, engine: EngineTier? = nil) {
         busyID = rec.url; status = "Re-transcribing \(rec.url.lastPathComponent)…"
         Task { @MainActor in
             defer { busyID = nil }
             let source = rec.note ?? CatalogNote(filePath: "", title: "")
-            if let newURL = await AudioImportService.shared.regenerate(fromAudio: rec.url, like: source) {
+            if let newURL = await AudioImportService.shared.regenerate(fromAudio: rec.url, like: source, engine: engine) {
                 status = "New note created."
                 NotesViewerWindowController.present(fileURL: newURL)
                 reload()

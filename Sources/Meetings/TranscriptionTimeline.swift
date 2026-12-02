@@ -30,7 +30,7 @@ enum OnDeviceReason: Equatable, Sendable {
         case .quotaLow:    return "Groq's daily limit is nearly spent"
         case .coolingDown: return "Groq asked GhostWriter to wait"
         case .groqFailed:  return "Groq was unavailable"
-        case .byPreference: return "set first in your engine order"
+        case .byPreference: return "chosen as the first engine"
         case .preferredFailed: return "the preferred engine was unavailable"
         }
     }
@@ -205,6 +205,14 @@ final class EngineTimelineRecorder: @unchecked Sendable {
     private var timeline = EngineTimeline()
 
     func reset() { lock.lock(); timeline = EngineTimeline(); lock.unlock() }
+
+    private var preferredTier: EngineTier?
+    /// The engine picked in the Start dialog for this meeting (nil = follow the engine order).
+    /// Kept across `reset()` so a call that's split into a new meeting keeps the choice.
+    var preferred: EngineTier? {
+        get { lock.lock(); defer { lock.unlock() }; return preferredTier }
+        set { lock.lock(); preferredTier = newValue; lock.unlock() }
+    }
 
     func record(_ engine: TranscriptionEngine, capturedAt: Date, audioSeconds: Double) -> EngineTimeline.Event? {
         lock.lock(); defer { lock.unlock() }

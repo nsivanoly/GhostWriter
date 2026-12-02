@@ -71,10 +71,12 @@ final class OfflineTranscriber {
         guard settings.whisperKitEnabled, await WhisperKitEngine.shared.isUsable(variant: variant) else {
             throw WhisperKitEngine.EngineError.notDownloaded
         }
-        let hints = Self.contextualStrings(vocabulary: settings.vocabulary, context: context)
+        // Glossary only: words scraped from the recent transcript derail Whisper's prompt (see WhisperKitText.prompt).
+        let glossary = Self.contextualStrings(vocabulary: settings.vocabulary, context: "")
         let text = try await WhisperKitEngine.shared.transcribe(
             pcm: audioData, variant: variant, language: settings.transcriptionLanguage.trimmingCharacters(in: .whitespaces),
-            hints: hints, idleUnloadMinutes: settings.whisperKitUnloadMinutes)
+            glossary: glossary, idleUnloadMinutes: settings.whisperKitUnloadMinutes,
+            translate: settings.translateToEnglish, filterUncertain: settings.whisperKitFilterUncertain)
         guard !text.isEmpty else { throw OfflineError.noResult }
         return (settings.applyReplacements(to: text), variant)
     }

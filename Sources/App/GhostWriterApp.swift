@@ -935,11 +935,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// `transcribeWithFallback` that also says *which* engine produced the text — Groq's
     /// Whisper or Apple's on-device engine, and why — so meetings can record where the
     /// transcript changed hands.
-    func transcribeTracked(_ audioData: Data, context: String = "") async throws
+    func transcribeTracked(_ audioData: Data, context: String = "", engine preferred: EngineTier? = nil) async throws
         -> (text: String, engine: TranscriptionEngine) {
         // Walk the user's engine order; the first tier that produces text wins.
         let tiers = EngineOrder.candidates(order: settings.transcriptionOrder, localOnly: settings.localOnlyMode,
-                                           whisperKitEnabled: settings.whisperKitEnabled, appleEnabled: settings.offlineFallback)
+                                           whisperKitEnabled: settings.whisperKitEnabled, appleEnabled: settings.offlineFallback,
+                                           preferred: preferred)
         var why: OnDeviceReason = settings.localOnlyMode ? .localOnly : .byPreference
         var lastError: Error = OfflineTranscriber.OfflineError.unavailable
         var result: (String, TranscriptionEngine)?

@@ -57,6 +57,9 @@ struct WhisperKitSettingsView: View {
                      ? "Keep the model in memory"
                      : "Free the model's memory after \(settings.whisperKitUnloadMinutes) min idle")
             }
+            Toggle("Filter uncertain speech", isOn: $settings.whisperKitFilterUncertain)
+            Text("Off (default): Whisper keeps whatever it hears, so speech in a language it's weak in — Tamil, or a call that mixes languages — shows up instead of leaving gaps; the odd invented word on music or near-silence can slip through. On: Whisper's own confidence checks drop segments it's unsure of — fewer invented words, but real speech in a hard language is often lost. Repeated-phrase loops and lone \"Thank you.\" results are removed either way.")
+                .font(.caption).foregroundColor(.secondary)
             Text("A loaded model holds roughly 1 GB of RAM. It reloads in the background the next time it's needed — segments in the meantime use Apple's recognizer.")
                 .font(.caption).foregroundColor(.secondary)
         }
@@ -172,7 +175,8 @@ enum WhisperKitSelfTest {
             let started = Date()
             let text = try await WhisperKitEngine.shared.transcribe(
                 pcm: Data(pcm), variant: variant, language: AppSettings.shared.transcriptionLanguage,
-                hints: ["Acme", "Priya"], idleUnloadMinutes: AppSettings.shared.whisperKitUnloadMinutes)
+                glossary: ["Acme", "Priya"], idleUnloadMinutes: AppSettings.shared.whisperKitUnloadMinutes,
+                translate: AppSettings.shared.translateToEnglish, filterUncertain: AppSettings.shared.whisperKitFilterUncertain)
             let took = Date().timeIntervalSince(started)
             return String(format: "%.1f s of speech in %.1f s (%.0f× real time): “%@”", seconds, took, seconds / max(took, 0.01), text)
         } catch {

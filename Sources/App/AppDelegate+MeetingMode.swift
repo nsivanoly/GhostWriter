@@ -108,7 +108,11 @@ extension AppDelegate {
         // Transcription needs the Groq key — fail fast with guidance instead of
         // silently producing an empty notes file.
         // Local-only mode transcribes on-device and never calls Groq, so it needs no key.
-        guard settings.localOnlyMode || KeychainService.groqAPIKey() != nil else {
+        // The key is only needed up front when Groq is the first engine; later in the order it's a fallback.
+        let usesGroq = EngineOrder.candidates(order: settings.transcriptionOrder, localOnly: settings.localOnlyMode,
+                                              whisperKitEnabled: settings.whisperKitEnabled, appleEnabled: settings.offlineFallback,
+                                              preferred: engineTimeline.preferred).first == .groq
+        guard !usesGroq || KeychainService.groqAPIKey() != nil else {
             showAPIKeyWindow()
             return
         }

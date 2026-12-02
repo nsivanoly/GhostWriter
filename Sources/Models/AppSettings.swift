@@ -1118,6 +1118,8 @@ final class AppSettings: ObservableObject {
     @Setting(Key.whisperKitEnabled, Default.whisperKitEnabled) var whisperKitEnabled: Bool
     @Setting(Key.whisperKitModel, Default.whisperKitModel) var whisperKitModel: String
     @Setting(Key.whisperKitUnloadMinutes, Default.whisperKitUnloadMinutes) var whisperKitUnloadMinutes: Int
+    /// Apply Whisper's own confidence gates (no-speech, log-probability): uncertain segments are dropped.
+    @Setting(Key.whisperKitFilterUncertain, Default.whisperKitFilterUncertain) var whisperKitFilterUncertain: Bool
     @Setting(Key.packShortSegments, Default.packShortSegments) var packShortSegments: Bool
     @Setting(Key.transcriptionProvenance, Default.transcriptionProvenance) var transcriptionProvenance: Bool
 
@@ -1239,6 +1241,9 @@ final class AppSettings: ObservableObject {
 
     /// ISO 639-1 language hint for Whisper (e.g. "en", "de", "ta").
     @Setting(Key.transcriptionLanguage, Default.transcriptionLanguage) var transcriptionLanguage: String
+    /// Write English whatever language is spoken (Groq's translations endpoint; Whisper's
+    /// translate task on-device). Off = transcribe in the spoken language (`transcriptionLanguage`).
+    @Setting(Key.translateToEnglish, Default.translateToEnglish) var translateToEnglish: Bool
 
     /// Keep an in-memory list of recent dictations (for recall / ⌃⌥V).
     @Setting(Key.dictationHistoryOn, Default.dictationHistoryOn) var dictationHistoryEnabled: Bool

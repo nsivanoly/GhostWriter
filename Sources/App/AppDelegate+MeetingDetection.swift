@@ -93,6 +93,12 @@ extension AppDelegate {
                 Log.meeting.info("🎙️ Start dialog: microphone \(live ? "live" : "muted") for this meeting")
                 _ = MainActor.assumeIsolated { MicMute.shared.setMuted(!live) }
             }
+            // Engine for this meeting: leaving the default means "follow Settings" (full fallback chain).
+            let pickedEngine = (accessory.engine.selectedItem?.representedObject as? String).flatMap(EngineTier.init(rawValue:))
+            engineTimeline.preferred = (pickedEngine == nil || pickedEngine == accessory.engineDefault) ? nil : pickedEngine
+            if let pickedEngine, engineTimeline.preferred != nil {
+                Log.meeting.info("🎙️ Start dialog: transcribing this meeting with \(pickedEngine.title)")
+            }
             // Prep card: surface recent context for the chosen org/opp before
             // recording starts — unless switched off for this meeting.
             if let target = meetingCatalogTarget, accessory.prepCard.state == .on {
@@ -257,6 +263,9 @@ extension AppDelegate {
         let prepLabel = NSTextField(labelWithString: "Show prep card")
         /// "Microphone live" — only added to the dialog when mic mute is enabled.
         let micLive = NSSwitch(frame: .zero)
+        /// "Transcribe with" — the engine for this meeting, defaulting to the first one in Settings.
+        let engine = NSPopUpButton(frame: .zero, pullsDown: false)
+        var engineDefault: EngineTier = .groq
 
         /// Full link options (No link, org/opp rows, quick-add). The popup is
         /// rebuilt from this, filtered by the search field, so the list stays
@@ -325,6 +334,7 @@ extension AppDelegate {
                    + capH + capGap + fieldH + groupGap
                    + rowH + rowGap + rowH
                    + (showMic ? rowGap + rowH : 0)
+                   + rowGap + popH   // transcription engine
         let container = StartAccessory(frame: NSRect(x: 0, y: 0, width: width, height: height))
 
         // Distance consumed from the top edge; `place` reserves the next element
@@ -480,6 +490,35 @@ extension AppDelegate {
             container.addSubview(micLabel)
             container.addSubview(mic)
         }
+
+        // Transcription engine (very bottom) — which engine transcribes this meeting. Starts on
+        // the first engine in Settings ▸ engine order; unusable ones are shown but disabled.
+        top += rowGap
+        let engineRowY = place(popH)
+        let engineLabel = NSTextField(labelWithString: "Transcribe with")
+        engineLabel.frame = NSRect(x: 0, y: engineRowY + (popH - 16) / 2, width: 100, height: 16)
+        engineLabel.font = .systemFont(ofSize: 12)
+        let enginePopup = container.engine
+        enginePopup.frame = NSRect(x: 104, y: engineRowY, width: width - 104, height: popH)
+        enginePopup.autoenablesItems = false
+        let defaultTier = MainActor.assumeIsolated { EngineTier.settingsDefault }
+        container.engineDefault = defaultTier
+        for tier in EngineOrder.parse(MainActor.assumeIsolated { AppSettings.shared.transcriptionOrder }) {
+            let reason = MainActor.assumeIsolated { tier.unavailableReason }
+            let item = NSMenuItem(title: reason.map { "\(tier.title) — \($0)" } ?? tier.title, action: nil, keyEquivalent: "")
+            item.representedObject = tier.rawValue
+            item.isEnabled = reason == nil
+            enginePopup.menu?.addItem(item)
+            if tier == defaultTier, reason == nil { enginePopup.select(item) }
+        }
+        if enginePopup.selectedItem?.isEnabled != true, let usable = enginePopup.menu?.items.first(where: \.isEnabled) {
+            enginePopup.select(usable)
+        }
+        let engineTip = "Which engine transcribes this meeting. Starts on the first engine in Settings ▸ engine order; pick another for this meeting only. An on-device choice never uses the cloud."
+        engineLabel.toolTip = engineTip
+        enginePopup.toolTip = engineTip
+        container.addSubview(engineLabel)
+        container.addSubview(enginePopup)
 
         // Set the prep switch's initial enabled state from the default link.
         container.catalogChanged()

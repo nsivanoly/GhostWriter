@@ -79,6 +79,10 @@ struct AIPane: View {
 
                 Divider()
 
+                Toggle("Always write English (on-device Whisper)", isOn: $settings.translateToEnglish)
+                Text("Makes Whisper on this Mac (WhisperKit) decode as English whatever is spoken — what Groq does with the language set to English — so Tamil, Korean or mixed speech comes out as English text instead of gaps. Groq is unchanged (it follows the language below) and Apple's recognizer can't do this. Off = WhisperKit follows the language below (Auto-detect keeps the original script but can misjudge short segments).")
+                    .font(.caption).foregroundColor(.secondary)
+
                 HStack {
                     Text("Language")
                     Spacer()
@@ -93,7 +97,7 @@ struct AIPane: View {
                         settings.transcriptionLanguage = AppSettings.Default.transcriptionLanguage
                     }
                 }
-                Text("Spoken-language hint for Whisper — applies to both dictation and meetings. Auto-detect lets Whisper identify the language per recording; pick a specific language for best accuracy if you always speak one.")
+                Text("Spoken language — sent to Groq, used by Apple's on-device recognizer, and by WhisperKit when translation is off. Applies to dictation and meetings. Auto-detect lets Whisper identify the language per segment, but it can misfire on short or music-heavy audio; pick a specific language if you always speak one.")
                     .font(.caption).foregroundColor(.secondary)
 
                 Divider()

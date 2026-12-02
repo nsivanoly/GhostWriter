@@ -567,11 +567,11 @@ struct NoteLinkEditor: View {
 
     /// Re-transcribe the retained recording into a fresh, fully-generated note
     /// (filed like this one) — the recovery path when the original failed.
-    private func regenerateFromAudio() {
+    private func regenerateFromAudio(engine: EngineTier? = nil) {
         audioBusy = true; audioStatus = "Re-transcribing from recording…"
         Task { @MainActor in
             defer { audioBusy = false }
-            if let newURL = await AudioImportService.shared.regenerate(fromAudio: audioURL, like: current) {
+            if let newURL = await AudioImportService.shared.regenerate(fromAudio: audioURL, like: current, engine: engine) {
                 audioStatus = "New note created from the recording."
                 NotesViewerWindowController.present(fileURL: newURL)
             } else {
@@ -752,9 +752,8 @@ struct NoteLinkEditor: View {
                         Button { NSWorkspace.shared.activateFileViewerSelecting([audioURL]) } label: {
                             Label("Reveal in Finder", systemImage: "folder")
                         }
-                        Button { regenerateFromAudio() } label: {
-                            Label("Re-transcribe → new note", systemImage: "arrow.triangle.2.circlepath")
-                        }.disabled(audioBusy)
+                        RetranscribeMenu { regenerateFromAudio(engine: $0) }
+                            .disabled(audioBusy)
                         assignRecordingMenu
                         Button {
                             MeetingNotesWriter.setAudioPath("", to: fileURL)

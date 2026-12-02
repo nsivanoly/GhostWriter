@@ -63,6 +63,7 @@ extension AppSettings {
         static let whisperKitEnabled      = "transcription.whisperKit.enabled"
         static let whisperKitModel        = "transcription.whisperKit.model"
         static let whisperKitUnloadMinutes = "transcription.whisperKit.unloadMinutes"
+        static let whisperKitFilterUncertain = "transcription.whisperKit.filterUncertain"
         static let packShortSegments      = "meeting.packShortSegments"
         static let transcriptionProvenance = "meeting.transcriptionProvenance"
         static let preferOnDeviceAI       = "ai.preferOnDevice"
@@ -74,6 +75,7 @@ extension AppSettings {
         static let staleRelationshipDays  = "digest.staleDays"
         static let lastDigestDay          = "digest.lastDay"     // "yyyy-MM-dd" of last run
         static let transcriptionLanguage  = "transcription.language"
+        static let translateToEnglish     = "transcription.translateToEnglish"
         static let vocabulary             = "transcription.vocabulary"
         static let replacements           = "transcription.replacements"
         static let appProfiles            = "polishing.appProfiles"
@@ -164,7 +166,7 @@ extension AppSettings {
                           summariesEnabled, actionItemsEnabled,
                           structuredExtraction, extractKeyFields, extractUnanswered, watchlistKeywords, draftGuidance, userDraftTemplates, openNotesExternally, topicChapters, talkTimeAnalytics, objectionIntel, agenticAsk, agenticAskMaxHops, liveAssistantEnabled, meetingPrepCard,
                           notifyOnMeetingEnd, retainMeetingAudio, frontMatterEnabled, titleIncludesAccount, micMuteEnabled, notesGroupByWeek, micMuteRestoreOnQuit, micMuteOnStart, micMuteAfterMeeting, micMuteSeparateIcon, speakerIconEnabled, meetingSplitMode,
-                          diarizationEnabled, offlineFallback, transcriptionQuotaRouting, transcriptionOrder, whisperKitEnabled, whisperKitModel, whisperKitUnloadMinutes, packShortSegments, transcriptionProvenance, preferOnDeviceAI, onDeviceAIFallback, transcriptionLanguage,
+                          diarizationEnabled, offlineFallback, transcriptionQuotaRouting, transcriptionOrder, whisperKitEnabled, whisperKitModel, whisperKitUnloadMinutes, whisperKitFilterUncertain, translateToEnglish, packShortSegments, transcriptionProvenance, preferOnDeviceAI, onDeviceAIFallback, transcriptionLanguage,
                           digestEnabled, digestFrequency, digestHour, digestWeekday, staleRelationshipDays, lastDigestDay,
                           vocabulary, replacements, appProfiles, pasteOnlyApps,
                           dictationHistoryOn, dictationHistoryLimit,
@@ -246,6 +248,7 @@ extension AppSettings {
         static let transcriptionOrder              = EngineOrder.defaultRaw   // groq → WhisperKit → Apple
         static let whisperKitEnabled               = false  // on-device Whisper between Groq and Apple (needs a model download)
         static let whisperKitModel                 = WhisperKitModel.defaultID
+        static let whisperKitFilterUncertain       = false  // keep uncertain speech (fewer gaps) rather than drop it (fewer invented words)
         static let whisperKitUnloadMinutes         = 10     // free the model's memory after this long idle (0 = never)
         static let preferOnDeviceAI                = false
         static let onDeviceAIFallback              = true   // Apple Intelligence steps in when Groq can't
@@ -254,7 +257,8 @@ extension AppSettings {
         static let digestHour                      = 9
         static let digestWeekday                   = 2       // Monday
         static let staleRelationshipDays           = 30
-        static let transcriptionLanguage           = ""   // auto-detect (Whisper identifies the language per segment)
+        static let translateToEnglish              = true   // speech in any language → English text
+        static let transcriptionLanguage           = "en"   // English output; blank = auto-detect (see Settings ▸ AI & Models ▸ Language)
         static let dictationHistoryOn              = true
         static let dictationHistoryLimit           = 20
         static let captionLingerSeconds: Double    = 6.0
