@@ -12,8 +12,41 @@ struct AIPane: View {
         "openai/gpt-oss-20b",
     ]
 
+    /// How text tasks (summary, title, briefs, drafts) are ordered across engines — the text
+    /// counterpart of the transcription engine order, over the same two stored switches.
+    private enum TextEngine { case groqFirst, appleFirst, groqOnly }
+
+    private var textEngine: Binding<TextEngine> {
+        Binding {
+            if settings.preferOnDeviceAI { return .appleFirst }
+            return settings.onDeviceAIFallback ? .groqFirst : .groqOnly
+        } set: { mode in
+            settings.preferOnDeviceAI = mode == .appleFirst
+            settings.onDeviceAIFallback = mode != .groqOnly
+        }
+    }
+
+    private var textEngineHint: String {
+        switch textEngine.wrappedValue {
+        case .groqFirst:
+            return "Groq writes summaries, titles, briefs and follow-ups. If it fails or hits a limit, Apple Intelligence takes over on this Mac, and the result says so. Long meetings are condensed in chunks first because the on-device window is small; chapters, agenda coverage, objections and Ask still need Groq."
+        case .appleFirst:
+            return "Apple Intelligence writes note summaries, digests and follow-ups — private and free — and Groq steps in if it isn't available. Groq still handles the live brief, auto-tags and Ask."
+        case .groqOnly:
+            return "Everything goes to Groq; if it fails, the task fails. Choose this if you never want Apple's model to write your notes."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if settings.localOnlyMode {
+                Label("Local-only mode is on — Groq is skipped and text tasks run on Apple Intelligence where they can. Change it in Privacy.",
+                      systemImage: "lock.shield.fill")
+                    .font(.callout).foregroundColor(.secondary)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.10)))
+            }
+
             SettingsGroup("Groq Account") {
                 HStack {
                     Image(systemName: hasAPIKey ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -36,6 +69,22 @@ struct AIPane: View {
                     }
                     Text("OpenAI-compatible base URL used for transcription, chat, and the model catalog. Change only to route through a proxy, an enterprise gateway, or a self-hosted OpenAI-compatible server. Blank resets to Groq.")
                         .font(.caption).foregroundColor(.secondary)
+                }
+            }
+
+            SettingsGroup("Text Engine") {
+                Picker("Summaries, titles & drafts", selection: textEngine) {
+                    Text("Groq, then Apple Intelligence").tag(TextEngine.groqFirst)
+                    Text("Apple Intelligence, then Groq").tag(TextEngine.appleFirst)
+                    Text("Groq only").tag(TextEngine.groqOnly)
+                }
+                .disabled(!AppleIntelligence.isAvailable || settings.localOnlyMode)
+                Text(textEngineHint)
+                    .font(.caption).foregroundColor(.secondary)
+                if !AppleIntelligence.isAvailable {
+                    Label(AppleIntelligence.unavailableReason ?? "Apple Intelligence is unavailable on this Mac.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundColor(.orange)
                 }
             }
 
@@ -71,24 +120,6 @@ struct AIPane: View {
                 Toggle("Switch models automatically when one is out of capacity", isOn: $settings.modelFailover)
                 Text("Groq limits each model separately. When the chosen model is rate-limited, over its daily quota, or erroring, GhostWriter sends the work to the next suitable model instead of failing — but only if that is meaningfully sooner than waiting (GPT-OSS 120B ↔ 20B). Background tasks such as chapters and objections can also overflow to Qwen if your account has it; summaries, Ask answers and drafts never do. Output quality can differ slightly between models; the model used for every call is recorded in the API Call Log. Off = always wait on the model you picked.")
                     .font(.caption).foregroundColor(.secondary)
-            }
-
-            SettingsGroup("On-Device AI") {
-                Toggle("Prefer on-device AI for summaries & drafts", isOn: $settings.preferOnDeviceAI)
-                    .disabled(!AppleIntelligence.isAvailable)
-                Text("Generate note summaries, relationship digests, and follow-up drafts with Apple Intelligence instead of Groq — keeping Groq for transcription. Private and free; falls back to Groq if the on-device model isn't available. Groq still handles the live brief, auto-tags, and Ask.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Toggle("Use Apple Intelligence when Groq can't", isOn: $settings.onDeviceAIFallback)
-                    .disabled(!AppleIntelligence.isAvailable)
-                Text("If Groq fails — rate limit, outage, no network — the end-of-meeting summary (action items, decisions, open questions), the meeting title and topics, note briefs and follow-up drafts are produced on-device instead of failing. Long meetings are condensed in chunks first, since the on-device model's window is small. Quality is lower than the cloud models and the result says where it came from; chapters, agenda coverage, objections and Ask still need Groq.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                if !AppleIntelligence.isAvailable {
-                    Label(AppleIntelligence.unavailableReason ?? "Apple Intelligence is unavailable on this Mac.",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundColor(.orange)
-                }
             }
         }
         .onAppear { hasAPIKey = KeychainService.groqAPIKey() != nil }

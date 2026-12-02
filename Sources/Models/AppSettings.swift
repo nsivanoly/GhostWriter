@@ -1112,6 +1112,7 @@ final class AppSettings: ObservableObject {
     /// Fall back to Apple's on-device speech recognition when Groq is unreachable.
     @Setting(Key.offlineFallback, Default.offlineFallback) var offlineFallback: Bool
     @Setting(Key.transcriptionQuotaRouting, Default.transcriptionQuotaRouting) var transcriptionQuotaRouting: Bool
+    @Setting(Key.groqExtraWhisper, Default.groqExtraWhisper) var groqExtraWhisper: Bool
     /// Which engines transcribe, in order (comma-separated tier ids; see `EngineOrder`).
     @Setting(Key.transcriptionOrder, Default.transcriptionOrder) var transcriptionOrder: String
     /// On-device Whisper (WhisperKit) as the tier between Groq and Apple's recognizer.

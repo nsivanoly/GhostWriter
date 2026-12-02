@@ -172,13 +172,16 @@ fileprivate enum SettingsSearchIndex {
         .init(label: "Transcription language", section: .transcription, keywords: ["iso", "locale", "tamil", "sinhala", "german", "spanish", "auto-detect", "auto detect", "picker", "default", "reset"]),
         .init(label: "API endpoint (advanced)", section: .ai, keywords: ["base url", "endpoint", "proxy", "gateway", "self-hosted", "openai-compatible", "groq", "provider"]),
         .init(label: "Offline fallback", section: .transcription, keywords: ["on-device", "apple", "no network", "private"]),
-        .init(label: "Prefer on-device AI", section: .ai, keywords: ["apple intelligence", "private", "local llm"]),
+        .init(label: "Text engine — Groq or Apple Intelligence", section: .ai, keywords: ["prefer on-device ai", "apple intelligence", "private", "local llm", "fallback", "summaries", "drafts"]),
+        .init(label: "Custom vocabulary & replacements", section: .transcription, keywords: ["glossary", "names", "jargon", "accuracy", "wrong => right"]),
+        .init(label: "Max audio import size", section: .transcription, keywords: ["import", "audio file", "transcribe file", "mb"]),
+        .init(label: "Use Groq's other Whisper models first", section: .transcription, keywords: ["model switching", "rotate", "limit", "whisper-large-v3-turbo"]),
         // Transcription
         .init(label: "Transcription engine order", section: .transcription, keywords: ["groq", "whisperkit", "apple", "fallback", "first", "priority", "which engine", "reorder", "local", "cloud"]),
         .init(label: "On-device Whisper (WhisperKit)", section: .transcription, keywords: ["whisper", "local", "model", "download", "large v3", "turbo", "core ml", "offline", "test speed", "delete model", "memory"]),
         .init(label: "Filter uncertain speech", section: .transcription, keywords: ["whisperkit", "confidence", "no speech", "gaps", "hallucination", "invented", "threshold", "tamil", "mixed language"]),
         .init(label: "Always write English", section: .transcription, keywords: ["translate", "english", "whisperkit", "mixed language", "tamil", "korean", "hindi"]),
-        .init(label: "Switch before Groq's daily limit runs out", section: .transcription, keywords: ["quota", "rate limit", "100 requests", "december", "on-device", "free tier", "daily"]),
+        .init(label: "Switch to this Mac before Groq's limits run out", section: .transcription, keywords: ["quota", "rate limit", "100 requests", "december", "on-device", "free tier", "daily"]),
         .init(label: "Record which engine transcribed each part", section: .transcription, keywords: ["provenance", "transcription sources", "marker", "front-matter", "groq or on-device"]),
         // Dictation
         .init(label: "Dictation hotkey", section: .dictation, keywords: ["shortcut", "push to talk", "trigger", "default", "reset"]),

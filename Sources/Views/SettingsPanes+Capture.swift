@@ -65,7 +65,7 @@ struct DictationPane: View {
                         defaultValue: AppSettings.Default.streamChunkSeconds
                     )
                 }
-                Text("Transcription language lives in Transcription → Language, since it applies to meetings too.")
+                Text("Language, vocabulary, replacements and audio-import limits live in Transcription, since they apply to meetings too.")
                     .font(.caption).foregroundColor(.secondary)
             }
 
@@ -80,28 +80,6 @@ struct DictationPane: View {
                         defaultValue: AppSettings.Default.dictationSilenceThreshold,
                         help: "Audio quieter than this the whole time counts as silence. Lower = uploads quieter speech; higher = skips more aggressively.")
                 }
-            }
-
-            SettingsGroup("Audio Import") {
-                Stepper(value: $settings.audioImportMaxMB, in: 5...500, step: 5) {
-                    Text("Max import size: \(settings.audioImportMaxMB) MB")
-                }
-                Text("“Transcribe Audio File…” (menu bar) and dropping an audio file onto the Catalog transcribe it into a meeting note, filed under the file's own date. Files are normalized to a compact 16 kHz-mono upload (Opus, falling back to FLAC) and long recordings are automatically split on silence to fit Groq's request limit, so this cap only guards the initial decode — raise it for very long recordings. Formats: wav, mp3, m4a, ogg/opus, flac, webm.")
-                    .font(.caption).foregroundColor(.secondary)
-            }
-
-            SettingsGroup("Accuracy") {
-                Text("Custom vocabulary").font(.caption.bold())
-                MultilineField(text: $settings.vocabulary,
-                               placeholder: "Kubernetes, Grafana, PostgreSQL")
-                Text("Names, acronyms, jargon — comma or newline separated. Whisper biases toward these terms (e.g. Kubernetes, Grafana, PostgreSQL).")
-                    .font(.caption).foregroundColor(.secondary)
-                Divider()
-                Text("Replacements").font(.caption.bold())
-                MultilineField(text: $settings.replacements,
-                               placeholder: "cuber netties => Kubernetes")
-                Text("Applied after transcription, one rule per line: wrong => right (e.g. cuber netties => Kubernetes).")
-                    .font(.caption).foregroundColor(.secondary)
             }
 
             SettingsGroup("Recall") {

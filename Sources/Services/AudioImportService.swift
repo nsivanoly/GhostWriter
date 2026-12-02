@@ -590,7 +590,8 @@ final class AudioImportService: ObservableObject {
                 switch tier {
                 case .groq:
                     if let pcm { return Redactor.redact(try await cloudTranscribe(pcm16k: pcm, onProgress: onProgress)) }
-                    return Redactor.redact(try await groq.transcribe(fileURL: url, mimeType: mime, audioSeconds: seconds))
+                    return Redactor.redact(try await groq.transcribe(fileURL: url, mimeType: mime, audioSeconds: seconds,
+                                                                  model: GroqWhisperRouter.shared.modelForUpload(seconds: seconds)))
                 case .whisperKit:
                     guard let pcm else { throw AudioFileImporter.ImportError.decodeFailed }
                     onProgress(0, "Transcribing on this Mac…")
@@ -663,7 +664,8 @@ final class AudioImportService: ObservableObject {
             anyFit = true
             do {
                 return try await groq.transcribe(fileURL: c.url, mimeType: c.mime,
-                                                 audioSeconds: seconds, source: source)
+                                                 audioSeconds: seconds, source: source,
+                                                 model: GroqWhisperRouter.shared.modelForUpload(seconds: seconds))
             } catch {
                 lastError = error
                 Log.api.warning("⚠️ Groq rejected \(c.mime) upload (\(error.localizedDescription)) — trying next candidate")

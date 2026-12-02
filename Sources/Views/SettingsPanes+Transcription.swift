@@ -54,9 +54,11 @@ struct TranscriptionPane: View {
             }
 
             engines
+            if groqActive { groq }
             whisperKit
             language
-            if groqActive { groq }
+            vocabulary
+            audioFiles
             notes
         }
     }
@@ -71,12 +73,6 @@ struct TranscriptionPane: View {
 
             Toggle("Offline fallback — Apple's recognizer", isOn: $settings.offlineFallback)
             hint("Apple's built-in recognizer keeps transcription going with no network and no limits. Lower accuracy than Whisper, mostly on names and jargon.")
-
-            // Only meaningful when Groq is in play and something local can take over.
-            if groqActive && hasLocalEngine {
-                Toggle("Switch before Groq's daily limit runs out", isOn: $settings.transcriptionQuotaRouting)
-                hint("A meeting sends one request per speech segment and Groq's free tier caps them per day. GhostWriter reads what's left and moves to a local engine when only a few remain, then returns as the allowance refills.")
-            }
         }
     }
 
@@ -118,7 +114,7 @@ struct TranscriptionPane: View {
     // MARK: Groq
 
     private var groq: some View {
-        SettingsGroup("Groq transcription") {
+        SettingsGroup("Groq") {
             ModelField(
                 title: "Transcription model",
                 role: .transcription,
@@ -126,6 +122,38 @@ struct TranscriptionPane: View {
                 defaultValue: AppSettings.Default.transcriptionModel,
                 value: $settings.transcriptionModel
             )
+            Divider()
+            Toggle("Use Groq's other Whisper models first", isOn: $settings.groqExtraWhisper)
+            hint("Groq limits each model separately. When your chosen Whisper model is near its request or audio-time limit, GhostWriter moves to another Whisper model Groq currently offers before leaving the cloud. Models are read from Groq's live list, so nothing is hard-coded.")
+            if hasLocalEngine {
+                Toggle("Switch to this Mac before Groq's limits run out", isOn: $settings.transcriptionQuotaRouting)
+                hint("A meeting sends one request per speech segment and Groq's free tier caps them per day. GhostWriter reads what's left and moves to a local engine when only a few remain, then returns as the allowance refills.")
+            }
+        }
+    }
+
+    // MARK: Vocabulary
+
+    private var vocabulary: some View {
+        SettingsGroup("Vocabulary & Corrections") {
+            Text("Custom vocabulary").font(.caption.bold())
+            MultilineField(text: $settings.vocabulary, placeholder: "Kubernetes, Grafana, PostgreSQL")
+            hint("Names, acronyms, jargon — comma or newline separated. Every engine biases toward these terms.")
+            Divider()
+            Text("Replacements").font(.caption.bold())
+            MultilineField(text: $settings.replacements, placeholder: "cuber netties => Kubernetes")
+            hint("Applied after transcription, one rule per line: wrong => right.")
+        }
+    }
+
+    // MARK: Audio files
+
+    private var audioFiles: some View {
+        SettingsGroup("Audio Files") {
+            Stepper(value: $settings.audioImportMaxMB, in: 5...500, step: 5) {
+                Text("Max import size: \(settings.audioImportMaxMB) MB")
+            }
+            hint("“Transcribe Audio File…” (menu bar) and dropping an audio file onto the Catalog transcribe it into a meeting note, using the engine order above. Long recordings are split on silence to fit Groq's request limit, so this cap only guards the initial decode. Formats: wav, mp3, m4a, ogg/opus, flac, webm.")
         }
     }
 

@@ -24,6 +24,7 @@ final class TranscriptionQuota: @unchecked Sendable {
     enum Reason: Equatable {
         case low(remaining: Int, limit: Int)     // the daily request allowance is nearly spent
         case coolingDown(seconds: Int)           // Groq told us to wait (a 429)
+        case audioBudget(hourly: Bool)           // the hour's / day's audio-time allowance is nearly spent
     }
 
     private struct State {

@@ -27,7 +27,7 @@ enum OnDeviceReason: Equatable, Sendable {
     var text: String {
         switch self {
         case .localOnly:   return "Local-only mode"
-        case .quotaLow:    return "Groq's daily limit is nearly spent"
+        case .quotaLow:    return "Groq's transcription allowance is nearly spent"
         case .coolingDown: return "Groq asked GhostWriter to wait"
         case .groqFailed:  return "Groq was unavailable"
         case .byPreference: return "chosen as the first engine"
@@ -100,7 +100,7 @@ struct EngineTimeline {
 
     enum Event: Equatable {
         case started(TranscriptionEngine, at: Date)
-        case switched(to: TranscriptionEngine, at: Date)
+        case switched(to: TranscriptionEngine, from: TranscriptionEngine, at: Date)
     }
 
     private(set) var intervals: [Interval] = []
@@ -129,7 +129,7 @@ struct EngineTimeline {
             return nil
         }
         intervals.append(Interval(engine: engine, start: capturedAt, end: end, segments: 1, audioSeconds: audioSeconds))
-        return .switched(to: engine, at: capturedAt)
+        return .switched(to: engine, from: last.engine, at: capturedAt)
     }
 
     private func add(_ interval: inout Interval, _ start: Date, _ end: Date, _ seconds: Double) {
@@ -148,9 +148,11 @@ struct EngineTimeline {
         case .started(let engine, _):
             guard let why = engine.reason, why != .localOnly, why != .byPreference else { return nil }
             return "Transcribing on-device (\(engine.shortLabel)) — \(why.text)"
-        case .switched(.groq(let model), _):
+        case .switched(.groq(let model), .groq(let old), _):
+            return "Switched to Groq Whisper (\(model)) — \(old) was at its limit"
+        case .switched(.groq(let model), _, _):
             return "Back on Groq Whisper (\(model))"
-        case .switched(let engine, _):
+        case .switched(let engine, _, _):
             return "Switched to \(engine.label) — \(engine.reason?.text ?? "")"
         }
     }
@@ -189,7 +191,7 @@ struct EngineTimeline {
     /// time order — or nil when the whole meeting ran on Groq (the front-matter says so,
     /// and a section would be noise).
     func sourcesSection(timeFormat: (Date) -> String) -> String? {
-        guard usedOnDevice else { return nil }
+        guard usedOnDevice || intervals.count > 1 else { return nil }
         return intervals.sorted { $0.start < $1.start }.map { i in
             let minutes = max(1, Int((i.audioSeconds / 60).rounded()))
             let reason: String

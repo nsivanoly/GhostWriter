@@ -949,14 +949,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do {
                 switch tier {
                 case .groq:
-                    // Groq's daily allowance nearly spent (or it asked us to wait): don't spend
-                    // the last requests or burn a failed one per segment — unless nothing else is left.
-                    if !isLast, let reason = cloudTranscriptionReason() {
+                    // Pick the Groq Whisper model with room (the live catalog's models, each with its own
+                    // allowance). When none has any — or Groq asked us to wait — step aside unless
+                    // nothing else is left, rather than burn a failed request per segment.
+                    let seconds = Double(audioData.count) / 2.0 / 16_000.0
+                    let route = groqRoute(seconds: seconds)
+                    if !isLast, let reason = route.reason {
                         if case .coolingDown = reason { why = .coolingDown } else { why = .quotaLow }
                         continue
                     }
-                    let text = try await groqService.transcribe(audioData: audioData, context: context)
-                    result = (text, .groq(model: ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel)))
+                    let text = try await groqService.transcribe(audioData: audioData, context: context, model: route.model)
+                    result = (text, .groq(model: route.model))
                 case .whisperKit:
                     let r = try await offlineTranscriber.transcribeWhisperKit(audioData: audioData, context: context)
                     result = (r.text, .whisperKit(model: r.model, why: why))
@@ -993,22 +996,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Why transcription should skip Groq right now (daily quota nearly spent, or a 429
-    /// cool-down), nil when the cloud is fine or routing is off. Announces the switch once.
-    private func cloudTranscriptionReason() -> TranscriptionQuota.Reason? {
-        guard settings.transcriptionQuotaRouting else { return nil }
-        let model = ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel)
-        let reason = TranscriptionQuota.shared.reasonToAvoidCloud(model: model)
+    /// Which Groq Whisper model the next segment should use, and — when none has room (daily
+    /// request or audio-time allowance nearly spent, or a 429 cool-down) — why Groq should be
+    /// skipped. Announces the move on-device once per episode.
+    private func groqRoute(seconds: Double) -> (model: String, reason: TranscriptionQuota.Reason?) {
+        let candidates = GroqWhisperRouter.candidates(extra: settings.groqExtraWhisper, configured: settings.transcriptionModel)
+        let primary = candidates.first ?? settings.transcriptionModel
+        guard settings.transcriptionQuotaRouting else { return (primary, nil) }
+        let decision = GroqWhisperRouter.shared.route(candidates: candidates, seconds: seconds)
+        var reason: TranscriptionQuota.Reason?
+        var model = primary
+        switch decision {
+        case .use(let m): model = m
+        case .none(let r): reason = r
+        }
         if TranscriptionQuota.shared.claimAnnouncement(avoiding: reason != nil), let reason {
             let detail: String
             switch reason {
             case .low(let remaining, let limit): detail = "Groq's daily transcription allowance is nearly spent (\(remaining) of \(limit) left)"
             case .coolingDown(let seconds):      detail = "Groq asked GhostWriter to wait \(max(1, seconds / 60)) min"
+            case .audioBudget(let hourly):       detail = "Groq's \(hourly ? "hourly" : "daily") audio allowance is nearly spent"
             }
             Log.api.warning("🎙️ \(detail) — transcribing on-device until it recovers")
             NotificationManager.shared.notifyTranscriptionOnDevice(detail)
         }
-        return reason
+        return (model, reason)
     }
 
     /// ⌃⌥B handler — bookmark the current moment in a running meeting. Writes an
