@@ -59,6 +59,10 @@ extension AppSettings {
         static let diarizationEnabled     = "meeting.diarizationEnabled"
         static let offlineFallback        = "transcription.offlineFallback"
         static let transcriptionQuotaRouting = "transcription.quotaRouting"
+        static let transcriptionOrder     = "transcription.engineOrder"
+        static let whisperKitEnabled      = "transcription.whisperKit.enabled"
+        static let whisperKitModel        = "transcription.whisperKit.model"
+        static let whisperKitUnloadMinutes = "transcription.whisperKit.unloadMinutes"
         static let packShortSegments      = "meeting.packShortSegments"
         static let transcriptionProvenance = "meeting.transcriptionProvenance"
         static let preferOnDeviceAI       = "ai.preferOnDevice"
@@ -160,7 +164,7 @@ extension AppSettings {
                           summariesEnabled, actionItemsEnabled,
                           structuredExtraction, extractKeyFields, extractUnanswered, watchlistKeywords, draftGuidance, userDraftTemplates, openNotesExternally, topicChapters, talkTimeAnalytics, objectionIntel, agenticAsk, agenticAskMaxHops, liveAssistantEnabled, meetingPrepCard,
                           notifyOnMeetingEnd, retainMeetingAudio, frontMatterEnabled, titleIncludesAccount, micMuteEnabled, notesGroupByWeek, micMuteRestoreOnQuit, micMuteOnStart, micMuteAfterMeeting, micMuteSeparateIcon, speakerIconEnabled, meetingSplitMode,
-                          diarizationEnabled, offlineFallback, transcriptionQuotaRouting, packShortSegments, transcriptionProvenance, preferOnDeviceAI, onDeviceAIFallback, transcriptionLanguage,
+                          diarizationEnabled, offlineFallback, transcriptionQuotaRouting, transcriptionOrder, whisperKitEnabled, whisperKitModel, whisperKitUnloadMinutes, packShortSegments, transcriptionProvenance, preferOnDeviceAI, onDeviceAIFallback, transcriptionLanguage,
                           digestEnabled, digestFrequency, digestHour, digestWeekday, staleRelationshipDays, lastDigestDay,
                           vocabulary, replacements, appProfiles, pasteOnlyApps,
                           dictationHistoryOn, dictationHistoryLimit,
@@ -239,6 +243,10 @@ extension AppSettings {
         static let transcriptionProvenance         = true   // note which engine transcribed what
         static let packShortSegments               = true   // merge short phrases into one request
         static let transcriptionQuotaRouting       = true   // go on-device before Groq's daily cap
+        static let transcriptionOrder              = EngineOrder.defaultRaw   // groq → WhisperKit → Apple
+        static let whisperKitEnabled               = false  // on-device Whisper between Groq and Apple (needs a model download)
+        static let whisperKitModel                 = WhisperKitModel.defaultID
+        static let whisperKitUnloadMinutes         = 10     // free the model's memory after this long idle (0 = never)
         static let preferOnDeviceAI                = false
         static let onDeviceAIFallback              = true   // Apple Intelligence steps in when Groq can't
         static let digestEnabled                   = false

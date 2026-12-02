@@ -14,6 +14,8 @@ final class OfflineTranscriber {
 
     enum OfflineError: LocalizedError {
         case unavailable, notAuthorized, noResult
+        /// "Nothing was said" — a real answer, not an engine failure, so no other tier is tried.
+        var isNoSpeech: Bool { if case .noResult = self { return true }; return false }
         var errorDescription: String? {
             switch self {
             case .unavailable:   return "On-device speech recognition is not available."
@@ -29,8 +31,61 @@ final class OfflineTranscriber {
     /// biases recognition toward names/jargon, mirroring the Whisper prompt on
     /// the online path.
     func transcribe(audioData: Data, context: String = "") async throws -> String {
-        let language = AppSettings.shared.transcriptionLanguage
-            .trimmingCharacters(in: .whitespaces)
+        try await transcribeTracked(audioData: audioData, context: context).text
+    }
+
+    /// `transcribe` that also says whether on-device Whisper produced the text (and which
+    /// model) or Apple's recognizer did. Walks the on-device tiers in the user's engine
+    /// order (WhisperKit, Apple); a tier that can't run drops through to the next.
+    func transcribeTracked(audioData: Data, context: String = "") async throws
+        -> (text: String, whisperKitModel: String?) {
+        let settings = AppSettings.shared
+        let tiers = EngineOrder.candidates(order: settings.transcriptionOrder, localOnly: true,
+                                           whisperKitEnabled: settings.whisperKitEnabled, appleEnabled: true)
+        var lastError: Error = OfflineError.unavailable
+        for tier in tiers {
+            do {
+                switch tier {
+                case .whisperKit:
+                    let r = try await transcribeWhisperKit(audioData: audioData, context: context)
+                    return (r.text, r.model)
+                case .apple:
+                    return (try await transcribeApple(audioData: audioData, context: context), nil)
+                case .groq:
+                    continue
+                }
+            } catch let error as OfflineError where error.isNoSpeech {
+                throw error
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    /// On-device Whisper for one segment. Throws when it's off, not downloaded, still
+    /// loading, stepping aside, or failed — the caller moves to the next tier.
+    func transcribeWhisperKit(audioData: Data, context: String = "") async throws -> (text: String, model: String) {
+        let settings = AppSettings.shared
+        let variant = settings.whisperKitModel
+        guard settings.whisperKitEnabled, await WhisperKitEngine.shared.isUsable(variant: variant) else {
+            throw WhisperKitEngine.EngineError.notDownloaded
+        }
+        let hints = Self.contextualStrings(vocabulary: settings.vocabulary, context: context)
+        let text = try await WhisperKitEngine.shared.transcribe(
+            pcm: audioData, variant: variant, language: settings.transcriptionLanguage.trimmingCharacters(in: .whitespaces),
+            hints: hints, idleUnloadMinutes: settings.whisperKitUnloadMinutes)
+        guard !text.isEmpty else { throw OfflineError.noResult }
+        return (settings.applyReplacements(to: text), variant)
+    }
+
+    /// Apple's recognizer for one segment (SpeechAnalyzer on macOS 26+, else `SFSpeechRecognizer`).
+    func transcribeApple(audioData: Data, context: String = "") async throws -> String {
+        try await transcribeWithApple(audioData: audioData, context: context,
+                                      language: AppSettings.shared.transcriptionLanguage.trimmingCharacters(in: .whitespaces))
+    }
+
+    private func transcribeWithApple(audioData: Data, context: String, language: String) async throws -> String {
 
         // Preferred: the newer engine. Success with no speech means "nothing said", not
         // "engine failed", so it doesn't fall through to the old one.
@@ -105,6 +160,8 @@ final class OfflineTranscriber {
     /// Download the on-device language model for the configured language ahead of time,
     /// so the fallback also works with no network. Quiet and best-effort.
     static func prepare() async {
+        let settings = AppSettings.shared
+        if settings.whisperKitEnabled { await WhisperKitEngine.shared.warmUp(variant: settings.whisperKitModel) }
         let language = AppSettings.shared.transcriptionLanguage.trimmingCharacters(in: .whitespaces)
         guard SpeechAnalyzerEngine.isSupported, let locale = await SpeechAnalyzerEngine.locale(for: language) else { return }
         do {

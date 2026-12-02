@@ -70,7 +70,10 @@ OPENSSL_EOF
 ensure_signing_cert
 
 echo "🧹 Cleaning up old builds..."
-rm -rf ".build"
+# Clear compiled output for a clean build, but keep SwiftPM's downloaded dependency
+# checkouts (.build/checkouts, repositories, workspace-state.json) so a run doesn't
+# re-clone WhisperKit and friends from GitHub every time.
+rm -rf ".build/release" ".build/debug" ".build/arm64-apple-macosx" ".build/x86_64-apple-macosx"
 rm -rf "${APP_NAME}.app"
 pkill "${APP_NAME}" || true
 

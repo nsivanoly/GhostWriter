@@ -21,6 +21,8 @@ enum OnDeviceReason: Equatable, Sendable {
     case quotaLow        // Groq's daily request allowance is nearly spent
     case coolingDown     // Groq answered 429 and asked us to wait
     case groqFailed      // Groq errored or couldn't be reached
+    case byPreference    // the user's engine order puts an on-device engine first
+    case preferredFailed // the engine ahead of it in the user's order failed
 
     var text: String {
         switch self {
@@ -28,21 +30,34 @@ enum OnDeviceReason: Equatable, Sendable {
         case .quotaLow:    return "Groq's daily limit is nearly spent"
         case .coolingDown: return "Groq asked GhostWriter to wait"
         case .groqFailed:  return "Groq was unavailable"
+        case .byPreference: return "set first in your engine order"
+        case .preferredFailed: return "the preferred engine was unavailable"
         }
     }
 }
 
 enum TranscriptionEngine: Equatable, Sendable {
     case groq(model: String)
-    case onDevice(why: OnDeviceReason)
+    case whisperKit(model: String, why: OnDeviceReason)   // Whisper on this Mac (Core ML)
+    case onDevice(why: OnDeviceReason)                    // Apple's recognizer
 
-    var isOnDevice: Bool { if case .onDevice = self { return true }; return false }
+    /// Anything that ran on this Mac rather than on Groq.
+    var isOnDevice: Bool { if case .groq = self { return false }; return true }
+
+    /// Why the cloud wasn't used (nil for Groq).
+    var reason: OnDeviceReason? {
+        switch self {
+        case .groq: return nil
+        case .whisperKit(_, let why), .onDevice(let why): return why
+        }
+    }
 
     /// Same service (Groq model or on-device), ignoring *why* it is on-device.
     func sameService(as other: TranscriptionEngine) -> Bool {
         switch (self, other) {
         case let (.groq(a), .groq(b)): return a == b
         case (.onDevice, .onDevice):   return true
+        case let (.whisperKit(a, _), .whisperKit(b, _)): return a == b
         default:                       return false
         }
     }
@@ -51,16 +66,23 @@ enum TranscriptionEngine: Equatable, Sendable {
     var label: String {
         switch self {
         case .groq(let model): return "Groq Whisper (\(model))"
+        case .whisperKit(let model, _): return "On-device Whisper (\(WhisperKitModel.model(for: model).title))"
         case .onDevice:        return "On-device (Apple speech)"
         }
     }
 
     /// Short form for the menu and overlay.
-    var shortLabel: String { isOnDevice ? "On-device" : "Groq Whisper" }
+    var shortLabel: String {
+        switch self {
+        case .groq:       return "Groq Whisper"
+        case .whisperKit: return "On-device Whisper"
+        case .onDevice:   return "On-device"
+        }
+    }
 
     /// Label plus the reason, when there is one worth stating.
     var detailedLabel: String {
-        if case .onDevice(let why) = self { return "\(label) — \(why.text)" }
+        if let why = reason { return "\(label) — \(why.text)" }
         return label
     }
 }
@@ -123,14 +145,13 @@ struct EngineTimeline {
     /// simply starts on Groq, or runs wholly in Local-only mode, has no turning point).
     static func markerText(for event: Event) -> String? {
         switch event {
-        case .started(.groq, _), .started(.onDevice(.localOnly), _):
-            return nil
-        case .started(.onDevice(let why), _):
-            return "Transcribing on-device — \(why.text)"
-        case .switched(.onDevice(let why), _):
-            return "Switched to on-device transcription — \(why.text)"
+        case .started(let engine, _):
+            guard let why = engine.reason, why != .localOnly, why != .byPreference else { return nil }
+            return "Transcribing on-device (\(engine.shortLabel)) — \(why.text)"
         case .switched(.groq(let model), _):
             return "Back on Groq Whisper (\(model))"
+        case .switched(let engine, _):
+            return "Switched to \(engine.label) — \(engine.reason?.text ?? "")"
         }
     }
 
@@ -148,12 +169,14 @@ struct EngineTimeline {
     var shareText: String {
         let total = intervals.reduce(0) { $0 + $1.audioSeconds }
         guard total > 0 else { return "" }
-        var groq = 0.0, local = 0.0
-        for i in intervals { if i.engine.isOnDevice { local += i.audioSeconds } else { groq += i.audioSeconds } }
-        var parts: [String] = []
-        if groq > 0 { parts.append("Groq Whisper \(Int((groq / total * 100).rounded()))%") }
-        if local > 0 { parts.append("On-device \(Int((local / total * 100).rounded()))%") }
-        return parts.joined(separator: " · ")
+        var seconds: [String: Double] = [:]
+        var order: [String] = []
+        for i in intervals {
+            let name = i.engine.shortLabel
+            if seconds[name] == nil { order.append(name) }
+            seconds[name, default: 0] += i.audioSeconds
+        }
+        return order.map { "\($0) \(Int((seconds[$0]! / total * 100).rounded()))%" }.joined(separator: " · ")
     }
 
     /// Machine-readable provenance for the note's front-matter (keys are `gw_`-prefixed on write).
@@ -170,7 +193,7 @@ struct EngineTimeline {
         return intervals.sorted { $0.start < $1.start }.map { i in
             let minutes = max(1, Int((i.audioSeconds / 60).rounded()))
             let reason: String
-            if case .onDevice(let why) = i.engine, why != .localOnly { reason = " — \(why.text)" } else { reason = "" }
+            if let why = i.engine.reason, why != .localOnly, why != .byPreference { reason = " — \(why.text)" } else { reason = "" }
             return "- \(timeFormat(i.start))–\(timeFormat(i.end)) · \(i.engine.label)\(reason) · \(i.segments) segment\(i.segments == 1 ? "" : "s") · \(minutes) min of speech"
         }.joined(separator: "\n")
     }

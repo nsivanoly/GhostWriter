@@ -132,7 +132,11 @@ struct AIPane: View {
             }
 
             SettingsGroup("On-Device & Fallback") {
-                Toggle("Offline fallback (Apple on-device recognition)", isOn: $settings.offlineFallback)
+                EngineOrderView()
+
+                Divider()
+
+                Toggle("Offline fallback (Apple's recognizer)", isOn: $settings.offlineFallback)
                 Text("If Groq fails — no network, rate limit, daily quota, a server error — transcribe on-device instead of dropping the audio. Applies to dictation, quick notes, and meetings. On macOS 26+ this uses Apple's newer SpeechAnalyzer (45 languages, fast); accuracy is lower than Whisper, mostly on names and jargon.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -141,10 +145,14 @@ struct AIPane: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Toggle("Switch before Groq's daily quota runs out", isOn: $settings.transcriptionQuotaRouting)
-                    .disabled(!settings.offlineFallback)
+                    .disabled(!settings.offlineFallback && !settings.whisperKitEnabled)
                 Text("Groq's free tier caps Whisper requests per day, and a meeting sends one per speech segment. GhostWriter reads what's left from Groq's responses and moves to on-device transcription once only a few requests remain (it returns to Groq as the allowance refills), so a long day degrades gracefully instead of hitting the wall mid-meeting. A notification tells you when it switches.")
                     .font(.caption)
                     .foregroundColor(.secondary)
+
+                Divider()
+
+                WhisperKitSettingsView()
 
                 Divider()
 

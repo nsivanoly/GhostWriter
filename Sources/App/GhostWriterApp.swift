@@ -937,29 +937,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// transcript changed hands.
     func transcribeTracked(_ audioData: Data, context: String = "") async throws
         -> (text: String, engine: TranscriptionEngine) {
-        let text: String
-        let engine: TranscriptionEngine
-        if settings.localOnlyMode {
-            text = try await offlineTranscriber.transcribe(audioData: audioData, context: context)
-            engine = .onDevice(why: .localOnly)
-        } else if let reason = cloudTranscriptionReason() {
-            // Groq's daily allowance is nearly spent (or it asked us to wait): don't spend
-            // the last requests or burn a failed one per segment — go on-device.
-            text = try await offlineTranscriber.transcribe(audioData: audioData, context: context)
-            if case .coolingDown = reason { engine = .onDevice(why: .coolingDown) } else { engine = .onDevice(why: .quotaLow) }
-        } else {
+        // Walk the user's engine order; the first tier that produces text wins.
+        let tiers = EngineOrder.candidates(order: settings.transcriptionOrder, localOnly: settings.localOnlyMode,
+                                           whisperKitEnabled: settings.whisperKitEnabled, appleEnabled: settings.offlineFallback)
+        var why: OnDeviceReason = settings.localOnlyMode ? .localOnly : .byPreference
+        var lastError: Error = OfflineTranscriber.OfflineError.unavailable
+        var result: (String, TranscriptionEngine)?
+        for (index, tier) in tiers.enumerated() {
+            let isLast = index == tiers.count - 1
             do {
-                text = try await groqService.transcribe(audioData: audioData, context: context)
-                engine = .groq(model: ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel))
+                switch tier {
+                case .groq:
+                    // Groq's daily allowance nearly spent (or it asked us to wait): don't spend
+                    // the last requests or burn a failed one per segment — unless nothing else is left.
+                    if !isLast, let reason = cloudTranscriptionReason() {
+                        if case .coolingDown = reason { why = .coolingDown } else { why = .quotaLow }
+                        continue
+                    }
+                    let text = try await groqService.transcribe(audioData: audioData, context: context)
+                    result = (text, .groq(model: ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel)))
+                case .whisperKit:
+                    let r = try await offlineTranscriber.transcribeWhisperKit(audioData: audioData, context: context)
+                    result = (r.text, .whisperKit(model: r.model, why: why))
+                case .apple:
+                    let text = try await offlineTranscriber.transcribeApple(audioData: audioData, context: context)
+                    result = (text, .onDevice(why: why))
+                }
+            } catch let error as OfflineTranscriber.OfflineError where error.isNoSpeech {
+                throw error   // nothing was said — not an engine failure
             } catch {
-                // Fall back on ANY Groq failure — network down, 5xx, rate
-                // limit, bad response — not just connectivity errors.
-                guard settings.offlineFallback else { throw error }
-                Log.api.warning("⚠️ Groq transcription failed (\(error.localizedDescription)) — falling back to on-device recognition")
-                text = try await offlineTranscriber.transcribe(audioData: audioData, context: context)
-                engine = .onDevice(why: .groqFailed)
+                // Fall through on ANY failure — network down, 5xx, rate limit, a model still
+                // loading — not just connectivity errors.
+                lastError = error
+                if tier == .groq {
+                    Log.api.warning("⚠️ Groq transcription failed (\(error.localizedDescription)) — trying the next engine")
+                    why = .groqFailed
+                } else {
+                    Log.api.warning("⚠️ \(tier.title) failed (\(error.localizedDescription)) — trying the next engine")
+                    if why == .byPreference { why = .preferredFailed }
+                }
             }
+            if result != nil { break }
         }
+        guard let (text, engine) = result else { throw lastError }
         noteEngineUsed(engine)
         return (Redactor.redact(text), engine)
     }
@@ -975,7 +995,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Why transcription should skip Groq right now (daily quota nearly spent, or a 429
     /// cool-down), nil when the cloud is fine or routing is off. Announces the switch once.
     private func cloudTranscriptionReason() -> TranscriptionQuota.Reason? {
-        guard settings.transcriptionQuotaRouting, settings.offlineFallback else { return nil }
+        guard settings.transcriptionQuotaRouting else { return nil }
         let model = ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel)
         let reason = TranscriptionQuota.shared.reasonToAvoidCloud(model: model)
         if TranscriptionQuota.shared.claimAnnouncement(avoiding: reason != nil), let reason {
