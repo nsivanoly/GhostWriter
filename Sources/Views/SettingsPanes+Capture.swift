@@ -480,6 +480,9 @@ struct MeetingPane: View {
                             value: $settings.maxSegmentSeconds, range: 10...25, step: 1, unit: "s",
                             defaultValue: AppSettings.Default.maxSegmentSeconds
                         )
+                        Toggle("Combine short phrases into one request", isOn: $settings.packShortSegments)
+                        Text("A quarter of transcription requests are phrases under 5 seconds (\"yeah\", \"okay, so…\") carrying about 4% of the audio. With this on, a short phrase is held and sent together with the next one from the same speaker — about 18% fewer requests over a typical fortnight, which matters because Groq's free tier caps requests per day. The cost: a held phrase appears a median 13 seconds later (up to about 25). Only short phrases wait; normal ones are sent at once. Off = one request per phrase.")
+                            .font(.caption).foregroundColor(.secondary)
                     }
 
                     SettingsGroup("Failed-Segment Retry") {

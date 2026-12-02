@@ -62,6 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var micMeetingSpeechBuffer = Data()
     var micMeetingLastVoiceTime: Date?
     var micMeetingSegmentStart: Date?
+    /// Holds short segments back to merge with the next (fewer Whisper requests) — one per channel.
+    var micSegmentPacker = SegmentPacker()
+    /// Which engine transcribed each segment of the running meeting — the note's provenance.
+    let engineTimeline = EngineTimelineRecorder()
+    var systemSegmentPacker = SegmentPacker()
     let micCapture = AudioCapture()
 
     // Echo suppression (half-duplex): when using the built-in speaker instead of
@@ -151,6 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var liveBriefEndMenuItem: NSMenuItem?
     var statsMenuItem: NSMenuItem?
     var muteMicMenuItem: NSMenuItem?
+    /// Info row: the engine that last transcribed (Groq Whisper / on-device and why).
+    var engineMenuItem: NSMenuItem?
     /// The second menu-bar icon — the microphone's state, click to mute/unmute.
     var micStatusItem: NSStatusItem?
     /// The third menu-bar icon — the speaker: output volume / mute, click to mute.
@@ -210,6 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         meetingDetector.start()
         MainActor.assumeIsolated { setUpMicMute(); applyMuteOnLaunch(); setUpSpeakerStatus() }
+        // Fetch the on-device language model now, while online, so the fallback also works offline.
+        if settings.offlineFallback { Task.detached(priority: .utility) { await OfflineTranscriber.prepare() } }
         installTerminationSignalHandlers()
         startDigestScheduler()
         startBackupScheduler()
@@ -486,6 +495,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statsItem.isEnabled = false
         menu.addItem(statsItem)
         self.statsMenuItem = statsItem
+
+        let engineItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        engineItem.isEnabled = false
+        engineItem.isHidden = true
+        menu.addItem(engineItem)
+        self.engineMenuItem = engineItem
 
         // Error banner — hidden unless something recently failed.
         let errorItem = NSMenuItem(title: "", action: #selector(dismissLastError), keyEquivalent: "")
@@ -914,21 +929,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// wise Groq first, falling back on-device when the network is down. The
     /// result is passed through optional redaction before anyone sees it.
     func transcribeWithFallback(_ audioData: Data, context: String = "") async throws -> String {
+        try await transcribeTracked(audioData, context: context).text
+    }
+
+    /// `transcribeWithFallback` that also says *which* engine produced the text — Groq's
+    /// Whisper or Apple's on-device engine, and why — so meetings can record where the
+    /// transcript changed hands.
+    func transcribeTracked(_ audioData: Data, context: String = "") async throws
+        -> (text: String, engine: TranscriptionEngine) {
         let text: String
+        let engine: TranscriptionEngine
         if settings.localOnlyMode {
             text = try await offlineTranscriber.transcribe(audioData: audioData, context: context)
+            engine = .onDevice(why: .localOnly)
+        } else if let reason = cloudTranscriptionReason() {
+            // Groq's daily allowance is nearly spent (or it asked us to wait): don't spend
+            // the last requests or burn a failed one per segment — go on-device.
+            text = try await offlineTranscriber.transcribe(audioData: audioData, context: context)
+            if case .coolingDown = reason { engine = .onDevice(why: .coolingDown) } else { engine = .onDevice(why: .quotaLow) }
         } else {
             do {
                 text = try await groqService.transcribe(audioData: audioData, context: context)
+                engine = .groq(model: ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel))
             } catch {
                 // Fall back on ANY Groq failure — network down, 5xx, rate
                 // limit, bad response — not just connectivity errors.
                 guard settings.offlineFallback else { throw error }
                 Log.api.warning("⚠️ Groq transcription failed (\(error.localizedDescription)) — falling back to on-device recognition")
                 text = try await offlineTranscriber.transcribe(audioData: audioData, context: context)
+                engine = .onDevice(why: .groqFailed)
             }
         }
-        return Redactor.redact(text)
+        noteEngineUsed(engine)
+        return (Redactor.redact(text), engine)
+    }
+
+    /// Show the engine that last transcribed something (menu line, overlay badge).
+    private func noteEngineUsed(_ engine: TranscriptionEngine) {
+        DispatchQueue.main.async { [appState] in
+            appState.transcriptionEngine = engine
+            appState.transcriptionEngineAt = Date()
+        }
+    }
+
+    /// Why transcription should skip Groq right now (daily quota nearly spent, or a 429
+    /// cool-down), nil when the cloud is fine or routing is off. Announces the switch once.
+    private func cloudTranscriptionReason() -> TranscriptionQuota.Reason? {
+        guard settings.transcriptionQuotaRouting, settings.offlineFallback else { return nil }
+        let model = ModelResolver.shared.resolve(.transcription, configured: settings.transcriptionModel)
+        let reason = TranscriptionQuota.shared.reasonToAvoidCloud(model: model)
+        if TranscriptionQuota.shared.claimAnnouncement(avoiding: reason != nil), let reason {
+            let detail: String
+            switch reason {
+            case .low(let remaining, let limit): detail = "Groq's daily transcription allowance is nearly spent (\(remaining) of \(limit) left)"
+            case .coolingDown(let seconds):      detail = "Groq asked GhostWriter to wait \(max(1, seconds / 60)) min"
+            }
+            Log.api.warning("🎙️ \(detail) — transcribing on-device until it recovers")
+            NotificationManager.shared.notifyTranscriptionOnDevice(detail)
+        }
+        return reason
     }
 
     /// ⌃⌥B handler — bookmark the current moment in a running meeting. Writes an
@@ -1161,11 +1220,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Drop any half-captured speech so nothing straddles the pause boundary.
         meetingQueue.async { [weak self] in
+            self?.drainSystemSegments()          // speech already captured goes out; nothing waits across the pause
             self?.meetingSpeechBuffer = Data()
             self?.meetingLastVoiceTime = nil
             self?.meetingSegmentStart = nil
         }
         micMeetingQueue.async { [weak self] in
+            self?.drainMicSegments()
             self?.micMeetingSpeechBuffer = Data()
             self?.micMeetingLastVoiceTime = nil
             self?.micMeetingSegmentStart = nil

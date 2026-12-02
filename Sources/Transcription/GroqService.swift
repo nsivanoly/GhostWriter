@@ -155,8 +155,15 @@ final class GroqService {
                 throw error
             }
             guard let httpResponse = response as? HTTPURLResponse else { throw GroqError.invalidResponse }
+            // Learn what's left of the daily allowance, so the app can move to
+            // on-device transcription before the cap rather than at it.
+            TranscriptionQuota.shared.note(model: resolvedModel, headers: { httpResponse.value(forHTTPHeaderField: $0) })
             guard httpResponse.statusCode == 200 else {
                 let errorBody = String(data: data, encoding: .utf8) ?? "Unknown error"
+                if httpResponse.statusCode == 429 {
+                    TranscriptionQuota.shared.noteRateLimited(
+                        model: resolvedModel, retryAfter: GroqError.retryAfter(httpResponse, body: errorBody))
+                }
                 APIDiagnostics.failure(kind: .transcription, source: source, model: resolvedModel,
                                        endpoint: "audio/transcriptions", started: started,
                                        response: httpResponse, body: errorBody)

@@ -56,15 +56,28 @@ enum MeetingTitler {
     /// Local-only mode); returns a human-readable reason otherwise.
     @MainActor
     static func generate(for fileURL: URL, using polisher: TextPolisher = TextPolisher()) async -> Outcome {
-        if AppSettings.shared.localOnlyMode { return .failed("Titles need the cloud model — turn off Local-only mode.") }
+        let settings = AppSettings.shared
         guard let transcript = MeetingNotesWriter().transcriptText(of: fileURL),
               MeetingRefinery.dialogueLength(of: transcript) > 80 else {
             return .failed("Not enough conversation to title.")
         }
-        let facts = await polisher.extractMeetingFacts(
-            transcript: transcript, includeTitle: true,
-            topicOnlyTitle: AppSettings.shared.titleIncludesAccount, includePeople: false, fields: [])
-        guard !facts.title.isEmpty else { return .failed("Couldn't generate a title — check your API key and connection.") }
+        var facts = TextPolisher.MeetingFacts()
+        if !settings.localOnlyMode {
+            facts = await polisher.extractMeetingFacts(
+                transcript: transcript, includeTitle: true,
+                topicOnlyTitle: settings.titleIncludesAccount, includePeople: false, fields: [])
+        }
+        // Local-only mode, or Groq unavailable: Apple's on-device model can name it too.
+        if facts.title.isEmpty, settings.localOnlyMode || settings.onDeviceAIFallback, AppleIntelligence.isAvailable,
+           let local = await AppleIntelligence.meetingFacts(
+            transcript: transcript, includeTitle: true, topicOnlyTitle: settings.titleIncludesAccount) {
+            facts = local
+        }
+        guard !facts.title.isEmpty else {
+            return .failed(settings.localOnlyMode
+                ? "Couldn't generate a title on-device — is Apple Intelligence enabled?"
+                : "Couldn't generate a title — check your API key and connection.")
+        }
         let title = Self.title(topic: facts.title, customer: facts.metadata.customer, for: fileURL)
         apply(title, to: fileURL)
         return .titled(title)

@@ -326,7 +326,7 @@ final class TextPolisher {
     /// tag edit would force a re-summary) and wastes input tokens. The body is
     /// what we actually summarize.
     private static func summarizableBody(_ text: String) -> String {
-        FrontMatter.body(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        MeetingNotesWriter.removingSourcesSection(FrontMatter.body(text)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Model id under which on-device (Apple Intelligence) results are cached,
@@ -374,7 +374,7 @@ final class TextPolisher {
             return r
         } catch {
             // Groq failed (rate limit, offline, …) — try the on-device model.
-            if let a = await apple() { return storeApple(a) }
+            if AppSettings.shared.onDeviceAIFallback, let a = await apple() { return storeApple(a) }
             throw error
         }
     }
@@ -423,24 +423,11 @@ final class TextPolisher {
 
     // MARK: - Meeting Summaries
 
-    /// Summarize a meeting transcript. Sections come from the meeting
-    /// template; Action Items is appended when enabled.
-    func summarize(transcript: String,
-                   template: SummaryTemplate = .builtIn(.general),
-                   includeSummary: Bool = true,
-                   includeActionItems: Bool = true,
-                   includeStructured: Bool = false,
-                   includeOpenQuestions: Bool = false) async throws -> String {
-        guard !apiKey.isEmpty else { throw GroqError.missingAPIKey }
-        guard includeSummary || includeActionItems || includeStructured || includeOpenQuestions else {
-            throw GroqError.invalidResponse
-        }
-
-        // Long meetings exceed the context window. Rather than dropping the
-        // opening (a tail-only clip), map-reduce: condense the whole meeting in
-        // chunks first, so early decisions survive into the summary.
-        let clipped = await condenseIfNeeded(transcript, cap: AppSettings.shared.summaryContextChars)
-
+    /// The section instructions a meeting summary is asked to produce — one list shared by
+    /// the Groq prompt and the on-device (Apple Intelligence) fallback, so both ask for
+    /// exactly the same document.
+    static func summarySections(template: SummaryTemplate, includeSummary: Bool, includeActionItems: Bool,
+                                includeStructured: Bool, includeOpenQuestions: Bool) -> [String] {
         var sections: [String] = []
         if includeSummary {
             sections.append(contentsOf: template.summarySections)
@@ -467,6 +454,30 @@ final class TextPolisher {
             A section with the exact heading "## Action Items" containing a Markdown task list. Format each item as "- [ ] <action> — @<owner> (due: <date>)". Append "@<owner>" (one word, no spaces) only when the transcript makes the responsible person clear, and "(due: <date>)" only when a deadline is stated; otherwise leave that part off. If there are no action items, still include the heading with "_None_" as its body.
             """)
         }
+        return sections
+    }
+
+    /// Summarize a meeting transcript. Sections come from the meeting
+    /// template; Action Items is appended when enabled.
+    func summarize(transcript: String,
+                   template: SummaryTemplate = .builtIn(.general),
+                   includeSummary: Bool = true,
+                   includeActionItems: Bool = true,
+                   includeStructured: Bool = false,
+                   includeOpenQuestions: Bool = false) async throws -> String {
+        guard !apiKey.isEmpty else { throw GroqError.missingAPIKey }
+        guard includeSummary || includeActionItems || includeStructured || includeOpenQuestions else {
+            throw GroqError.invalidResponse
+        }
+
+        // Long meetings exceed the context window. Rather than dropping the
+        // opening (a tail-only clip), map-reduce: condense the whole meeting in
+        // chunks first, so early decisions survive into the summary.
+        let clipped = await condenseIfNeeded(transcript, cap: AppSettings.shared.summaryContextChars)
+
+        let sections = Self.summarySections(
+            template: template, includeSummary: includeSummary, includeActionItems: includeActionItems,
+            includeStructured: includeStructured, includeOpenQuestions: includeOpenQuestions)
 
         let requestBody = ChatRequest(
             model: model,

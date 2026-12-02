@@ -1111,11 +1111,15 @@ final class AppSettings: ObservableObject {
 
     /// Fall back to Apple's on-device speech recognition when Groq is unreachable.
     @Setting(Key.offlineFallback, Default.offlineFallback) var offlineFallback: Bool
+    @Setting(Key.transcriptionQuotaRouting, Default.transcriptionQuotaRouting) var transcriptionQuotaRouting: Bool
+    @Setting(Key.packShortSegments, Default.packShortSegments) var packShortSegments: Bool
+    @Setting(Key.transcriptionProvenance, Default.transcriptionProvenance) var transcriptionProvenance: Bool
 
     /// Prefer Apple's on-device model for summaries & drafts over Groq, while
     /// still using Groq for transcription. Falls back to Groq if the on-device
     /// model isn't available on this Mac.
     @Setting(Key.preferOnDeviceAI, Default.preferOnDeviceAI) var preferOnDeviceAI: Bool
+    @Setting(Key.onDeviceAIFallback, Default.onDeviceAIFallback) var onDeviceAIFallback: Bool
 
     /// Proactive digest — a scheduled rollup of meetings, open action items, and
     /// quiet relationships.

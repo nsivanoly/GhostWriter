@@ -133,7 +133,16 @@ struct AIPane: View {
 
             SettingsGroup("On-Device & Fallback") {
                 Toggle("Offline fallback (Apple on-device recognition)", isOn: $settings.offlineFallback)
-                Text("If Groq can't be reached, transcribe on-device instead of failing — applies to dictation, quick notes, and meetings. Lower accuracy and no AI polishing or summaries (transcription only), but zero network. Triggers on connectivity errors, not on API-key or server errors.")
+                Text("If Groq fails — no network, rate limit, daily quota, a server error — transcribe on-device instead of dropping the audio. Applies to dictation, quick notes, and meetings. On macOS 26+ this uses Apple's newer SpeechAnalyzer (45 languages, fast); accuracy is lower than Whisper, mostly on names and jargon.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Toggle("Record which engine transcribed each part in the note", isOn: $settings.transcriptionProvenance)
+                Text("When a meeting moves between Groq and on-device transcription, the note gets a marker at each switch (\"Switched to on-device transcription — Groq's daily limit is nearly spent\", \"Back on Groq Whisper\"), a \"Transcription Sources\" section listing each period with its segments and minutes, and `gw_transcription` fields in the front-matter (groq / on-device / mixed). A meeting that stays on Groq only gets the front-matter field. The menu and overlay always show the current engine.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Toggle("Switch before Groq's daily quota runs out", isOn: $settings.transcriptionQuotaRouting)
+                    .disabled(!settings.offlineFallback)
+                Text("Groq's free tier caps Whisper requests per day, and a meeting sends one per speech segment. GhostWriter reads what's left from Groq's responses and moves to on-device transcription once only a few requests remain (it returns to Groq as the allowance refills), so a long day degrades gracefully instead of hitting the wall mid-meeting. A notification tells you when it switches.")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -142,6 +151,11 @@ struct AIPane: View {
                 Toggle("Prefer on-device AI for summaries & drafts", isOn: $settings.preferOnDeviceAI)
                     .disabled(!AppleIntelligence.isAvailable)
                 Text("Generate note summaries, relationship digests, and follow-up drafts with Apple Intelligence instead of Groq — keeping Groq for transcription. Private and free; falls back to Groq if the on-device model isn't available. Groq still handles the live brief, auto-tags, and Ask.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Toggle("Use Apple Intelligence when Groq can't", isOn: $settings.onDeviceAIFallback)
+                    .disabled(!AppleIntelligence.isAvailable)
+                Text("If Groq fails — rate limit, outage, no network — the end-of-meeting summary (action items, decisions, open questions), the meeting title and topics, note briefs and follow-up drafts are produced on-device instead of failing. Long meetings are condensed in chunks first, since the on-device model's window is small. Quality is lower than the cloud models and the result says where it came from; chapters, agenda coverage, objections and Ask still need Groq.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 if !AppleIntelligence.isAvailable {

@@ -99,6 +99,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         post(title: "Automatic backup failed", body: message, fileURL: nil, sound: nil)
     }
 
+    /// Transcription moved on-device because Groq's quota is low or it asked us to wait.
+    func notifyTranscriptionOnDevice(_ detail: String) {
+        post(title: "Transcribing on-device",
+             body: "\(detail). Accuracy is a little lower until it recovers.", fileURL: nil, sound: nil)
+    }
+
     /// The "start Meeting Mode?" dialog has sat unanswered — it's a modal that can
     /// hide behind a full-screen app, so say so where it can't be missed.
     func notifyStartPromptWaiting(_ title: String) {

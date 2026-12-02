@@ -58,7 +58,11 @@ extension AppSettings {
         static let micMuteAfterMeeting    = "audio.micMute.afterMeeting"
         static let diarizationEnabled     = "meeting.diarizationEnabled"
         static let offlineFallback        = "transcription.offlineFallback"
+        static let transcriptionQuotaRouting = "transcription.quotaRouting"
+        static let packShortSegments      = "meeting.packShortSegments"
+        static let transcriptionProvenance = "meeting.transcriptionProvenance"
         static let preferOnDeviceAI       = "ai.preferOnDevice"
+        static let onDeviceAIFallback     = "ai.onDeviceFallback"
         static let digestEnabled          = "digest.enabled"
         static let digestFrequency        = "digest.frequency"   // "daily" | "weekly" | "monthly" | "yearly"
         static let digestHour             = "digest.hour"        // 0–23
@@ -156,7 +160,7 @@ extension AppSettings {
                           summariesEnabled, actionItemsEnabled,
                           structuredExtraction, extractKeyFields, extractUnanswered, watchlistKeywords, draftGuidance, userDraftTemplates, openNotesExternally, topicChapters, talkTimeAnalytics, objectionIntel, agenticAsk, agenticAskMaxHops, liveAssistantEnabled, meetingPrepCard,
                           notifyOnMeetingEnd, retainMeetingAudio, frontMatterEnabled, titleIncludesAccount, micMuteEnabled, notesGroupByWeek, micMuteRestoreOnQuit, micMuteOnStart, micMuteAfterMeeting, micMuteSeparateIcon, speakerIconEnabled, meetingSplitMode,
-                          diarizationEnabled, offlineFallback, preferOnDeviceAI, transcriptionLanguage,
+                          diarizationEnabled, offlineFallback, transcriptionQuotaRouting, packShortSegments, transcriptionProvenance, preferOnDeviceAI, onDeviceAIFallback, transcriptionLanguage,
                           digestEnabled, digestFrequency, digestHour, digestWeekday, staleRelationshipDays, lastDigestDay,
                           vocabulary, replacements, appProfiles, pasteOnlyApps,
                           dictationHistoryOn, dictationHistoryLimit,
@@ -232,7 +236,11 @@ extension AppSettings {
         static let micMuteOnStart                  = true   // mic stays muted unless you unmute it on purpose
         static let diarizationEnabled              = true
         static let offlineFallback                 = true
+        static let transcriptionProvenance         = true   // note which engine transcribed what
+        static let packShortSegments               = true   // merge short phrases into one request
+        static let transcriptionQuotaRouting       = true   // go on-device before Groq's daily cap
         static let preferOnDeviceAI                = false
+        static let onDeviceAIFallback              = true   // Apple Intelligence steps in when Groq can't
         static let digestEnabled                   = false
         static let digestFrequency                 = "daily"
         static let digestHour                      = 9

@@ -28,6 +28,15 @@ extension AppDelegate {
                 }
             }
             statsMenuItem?.title = statsLine
+            // Which service transcribed last, so a silent switch to on-device is visible.
+            if let engine = appState.transcriptionEngine, let at = appState.transcriptionEngineAt {
+                let ago = Int(Date().timeIntervalSince(at))
+                let when = ago < 90 ? "just now" : (ago < 3600 ? "\(ago / 60) min ago" : "earlier")
+                engineMenuItem?.title = "Transcription: \(engine.detailedLabel) · \(when)"
+                engineMenuItem?.isHidden = false
+            } else {
+                engineMenuItem?.isHidden = true
+            }
             // Mic mute: only when enabled; the title says what the click will do.
             muteMicMenuItem?.isHidden = !settings.micMuteEnabled
             let micMuted = MainActor.assumeIsolated { MicMute.shared.isMuted }

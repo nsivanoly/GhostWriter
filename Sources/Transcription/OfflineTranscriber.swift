@@ -4,8 +4,11 @@ import AVFoundation
 
 // MARK: - Offline Transcriber
 //
-// Fallback when Groq is unreachable: Apple's on-device speech recognition.
-// Lower accuracy than Whisper, but dictation keeps working with no network.
+// Fallback when Groq is unreachable or its quota is spent: Apple's on-device speech
+// recognition. Lower accuracy than Whisper, but transcription keeps working with no
+// network and no limits. On macOS 26+ it uses `SpeechAnalyzerEngine` (45 locales, built
+// for meetings, ~60× realtime); older systems — or a language it lacks — use the older
+// `SFSpeechRecognizer` path below.
 
 final class OfflineTranscriber {
 
@@ -28,6 +31,27 @@ final class OfflineTranscriber {
     func transcribe(audioData: Data, context: String = "") async throws -> String {
         let language = AppSettings.shared.transcriptionLanguage
             .trimmingCharacters(in: .whitespaces)
+
+        // Preferred: the newer engine. Success with no speech means "nothing said", not
+        // "engine failed", so it doesn't fall through to the old one.
+        if SpeechAnalyzerEngine.isSupported, let locale = await SpeechAnalyzerEngine.locale(for: language) {
+            do {
+                let hints = Self.contextualStrings(vocabulary: AppSettings.shared.vocabulary, context: context)
+                let started = Date()
+                let raw = try await SpeechAnalyzerEngine.transcribe(pcm: audioData, locale: locale, hints: hints)
+                let text = SpeechAnalyzerEngine.stripFillers(raw)
+                guard !text.isEmpty else { throw OfflineError.noResult }
+                APIUsageLog.shared.recordOnDevice(
+                    kind: .transcription, source: "On-device transcription", model: "apple-speechanalyzer",
+                    audioSeconds: Double(audioData.count) / 32_000,
+                    latencyMs: Int(Date().timeIntervalSince(started) * 1000))
+                return AppSettings.shared.applyReplacements(to: text)
+            } catch let error as OfflineError {
+                throw error
+            } catch {
+                Log.api.warning("⚠️ SpeechAnalyzer failed (\(error.localizedDescription)) — trying the older on-device recognizer")
+            }
+        }
         let preferred = SFSpeechRecognizer(locale: Locale(identifier: language))
         let recognizer: SFSpeechRecognizer
         if let preferred, preferred.isAvailable, preferred.supportsOnDeviceRecognition {
@@ -65,6 +89,9 @@ final class OfflineTranscriber {
                     if text.isEmpty {
                         continuation.resume(throwing: OfflineError.noResult)
                     } else {
+                        APIUsageLog.shared.recordOnDevice(
+                            kind: .transcription, source: "On-device transcription", model: "apple-speech",
+                            audioSeconds: Double(audioData.count) / 32_000)
                         continuation.resume(returning: AppSettings.shared.applyReplacements(to: text))
                     }
                 } else if let error {
@@ -72,6 +99,19 @@ final class OfflineTranscriber {
                     continuation.resume(throwing: error)
                 }
             }
+        }
+    }
+
+    /// Download the on-device language model for the configured language ahead of time,
+    /// so the fallback also works with no network. Quiet and best-effort.
+    static func prepare() async {
+        let language = AppSettings.shared.transcriptionLanguage.trimmingCharacters(in: .whitespaces)
+        guard SpeechAnalyzerEngine.isSupported, let locale = await SpeechAnalyzerEngine.locale(for: language) else { return }
+        do {
+            try await SpeechAnalyzerEngine.prepare(locale: locale)
+            Log.api.info("🎙️ On-device transcription ready (\(locale.identifier(.bcp47)))")
+        } catch {
+            Log.api.warning("⚠️ Couldn't prepare on-device transcription (\(error.localizedDescription))")
         }
     }
 

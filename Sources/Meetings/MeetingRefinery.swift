@@ -42,6 +42,8 @@ enum MeetingRefinery {
                        transcript: String,
                        options: Options = Options(),
                        onError: @escaping (String) -> Void = { _ in }) async -> Bool {
+        // The "Transcription Sources" provenance section is for readers, not the summarizer.
+        let transcript = MeetingNotesWriter.removingSourcesSection(transcript)
         // Enough real speech to work with? Measure dialogue, not header/markers.
         guard dialogueLength(of: transcript) > 200 else {
             onError("Not enough conversation in this note to refine.")
@@ -141,18 +143,42 @@ enum MeetingRefinery {
             ? await tp.agendaStatus(userAgenda: options.userAgenda, transcript: transcript, preferFast: true)
             : nil
 
-        let (summaryRaw, summaryError) = await summaryOutcome
-        let facts = await factsTask
+        var (summaryRaw, summaryError) = await summaryOutcome
+        var facts: TextPolisher.MeetingFacts? = await factsTask
         let chaptersText = await chaptersTask
         let objectionsText = await objectionsTask
         let agendaStatus = await agendaStatusTask
+
+        // Groq couldn't do it (rate limit, offline, outage): let Apple's on-device model
+        // have a go, so the note still gets a summary and a real title. Quality is lower
+        // and the summary says where it came from.
+        var summaryOnDevice = false
+        if settings.onDeviceAIFallback, AppleIntelligence.isAvailable {
+            if wantsSummarySection, summaryRaw == nil, summaryError != nil {
+                let asks = TextPolisher.summarySections(
+                    template: settings.selectedTemplate, includeSummary: wantsSummary, includeActionItems: wantsActions,
+                    includeStructured: wantsStructured, includeOpenQuestions: wantsOpenQuestions)
+                if let raw = await AppleIntelligence.summarizeMeeting(transcript: transcript, sectionAsks: asks) {
+                    Log.meeting.info("🍎 Groq summary failed — summarized on-device instead")
+                    summaryRaw = raw; summaryOnDevice = true
+                }
+            }
+            if wantsFacts, facts?.title.isEmpty != false,
+               let local = await AppleIntelligence.meetingFacts(
+                transcript: transcript, includeTitle: wantsTitle, topicOnlyTitle: settings.titleIncludesAccount) {
+                Log.meeting.info("🍎 Groq facts unavailable — title and topics from the on-device model")
+                var merged = local
+                merged.keyFields = facts?.keyFields ?? []
+                facts = merged
+            }
+        }
 
         // --- Writes, serialized in canonical order ---
 
         // Summary.
         if wantsSummarySection {
             if let raw = summaryRaw, let summary = MeetingNotesWriter.sanitizedSummary(raw) {
-                writer.appendSummary(summary, to: fileURL)
+                writer.appendSummary(summaryOnDevice ? summary + Self.onDeviceFooter : summary, to: fileURL)
                 produced = true
             } else if summaryRaw == nil {
                 // Surface the real cause (HTTP status / rate limit / timeout) rather
@@ -221,6 +247,9 @@ enum MeetingRefinery {
         return produced
     }
 
+    /// Appended to a summary Apple's on-device model wrote, so the source is never hidden.
+    private static let onDeviceFooter = "\n\n_— generated on-device with Apple Intelligence_"
+
     // MARK: On-device (Local-only mode)
 
     private static func refineOnDevice(fileURL: URL, transcript: String,
@@ -228,15 +257,28 @@ enum MeetingRefinery {
         let settings = AppSettings.shared
         var produced = false
 
-        if (settings.summariesEnabled || settings.actionItemsEnabled), AppleIntelligence.isAvailable {
-            let sections = settings.summariesEnabled ? settings.selectedTemplate.summarySections : []
-            if let raw = await AppleIntelligence.summarizeMeeting(
-                transcript: transcript, sections: sections, includeActionItems: settings.actionItemsEnabled),
+        let wantsSummarySection = settings.summariesEnabled || settings.actionItemsEnabled
+            || settings.structuredExtraction || settings.extractUnanswered
+        if wantsSummarySection, AppleIntelligence.isAvailable {
+            let asks = TextPolisher.summarySections(
+                template: settings.selectedTemplate, includeSummary: settings.summariesEnabled,
+                includeActionItems: settings.actionItemsEnabled, includeStructured: settings.structuredExtraction,
+                includeOpenQuestions: settings.extractUnanswered)
+            if let raw = await AppleIntelligence.summarizeMeeting(transcript: transcript, sectionAsks: asks),
                let summary = MeetingNotesWriter.sanitizedSummary(raw) {
-                writer.appendSummary(summary + "\n\n_— generated on-device with Apple Intelligence_", to: fileURL)
+                writer.appendSummary(summary + Self.onDeviceFooter, to: fileURL)
                 produced = true
             } else {
                 Log.meeting.info("⏭ On-device summary unavailable or empty")
+            }
+        }
+
+        // A real title (and customer/project) instead of "Meeting 2026-…".
+        if settings.frontMatterEnabled, AppleIntelligence.isAvailable,
+           let facts = await AppleIntelligence.meetingFacts(
+            transcript: transcript, includeTitle: true, topicOnlyTitle: settings.titleIncludesAccount) {
+            if !facts.title.isEmpty {
+                MeetingTitler.apply(MeetingTitler.title(topic: facts.title, customer: facts.metadata.customer, for: fileURL), to: fileURL)
             }
         }
 
