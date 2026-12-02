@@ -29,7 +29,7 @@ struct AIPane: View {
     private var textEngineHint: String {
         switch textEngine.wrappedValue {
         case .groqFirst:
-            return "Groq writes summaries, titles, briefs and follow-ups. If it fails or hits a limit, Apple Intelligence takes over on this Mac, and the result says so. Long meetings are condensed in chunks first because the on-device window is small; chapters, agenda coverage, objections and Ask still need Groq."
+            return "Groq writes summaries, titles, briefs, chapters and follow-ups, and polishes dictation. If it fails or hits a limit, Apple Intelligence takes over on this Mac, and the result says so. Long meetings are condensed in chunks first because the on-device window is small; the same goes for dictation polish, chapters and the live brief. Agenda coverage, objections and Ask still need Groq."
         case .appleFirst:
             return "Apple Intelligence writes note summaries, digests and follow-ups — private and free — and Groq steps in if it isn't available. Groq still handles the live brief, auto-tags and Ask."
         case .groqOnly:

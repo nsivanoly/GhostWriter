@@ -379,6 +379,29 @@ final class TextPolisher {
         }
     }
 
+    /// Groq first, Apple Intelligence when Groq can't — for tasks that aren't cached.
+    ///  • Local-only mode → on-device only (never the network).
+    ///  • No API key, or Groq fails (rate limit, outage, offline) → on-device when the user's
+    ///    "Use Apple Intelligence when Groq can't" switch is on.
+    /// Throws the Groq error when there is no on-device answer either.
+    private func withOnDeviceFallback<T>(apple: () async -> T?, groq: () async throws -> T) async throws -> T {
+        let settings = AppSettings.shared
+        if settings.localOnlyMode {
+            if let a = await apple() { return a }
+            throw GroqError.apiError(statusCode: 0, message: "On-device AI unavailable. \(AppleIntelligence.unavailableReason ?? "")")
+        }
+        guard !apiKey.isEmpty else {
+            if settings.onDeviceAIFallback, let a = await apple() { return a }
+            throw GroqError.missingAPIKey
+        }
+        do {
+            return try await groq()
+        } catch {
+            if settings.onDeviceAIFallback, let a = await apple() { return a }
+            throw error
+        }
+    }
+
     // MARK: - Polishing
 
     /// Polish the raw transcription text based on the active app context.
@@ -387,13 +410,6 @@ final class TextPolisher {
     ///   - appContext: The currently active application info
     /// - Returns: Polished, context-appropriate text
     func polish(rawText: String, appContext: AppContext) async throws -> String {
-        guard !apiKey.isEmpty else {
-            // If no API key, return raw text (graceful degradation)
-            return rawText
-        }
-        // Local-only mode never contacts the network — skip polishing.
-        guard !AppSettings.shared.localOnlyMode else { return rawText }
-
         let systemPrompt = buildSystemPrompt(for: appContext)
         let userPrompt = """
         Polish the following dictated text. Return ONLY the polished text, nothing else.
@@ -412,9 +428,11 @@ final class TextPolisher {
             max_tokens: 2048
         )
 
-        // Graceful degradation: on any failure, return the raw text unchanged.
+        // Graceful degradation: Groq → Apple Intelligence → the raw text unchanged.
         do {
-            return try await send(requestBody, timeout: 15, source: "Dictation polish")
+            return try await withOnDeviceFallback(
+                apple: { await AppleIntelligence.polish(rawText: rawText, systemPrompt: systemPrompt) },
+                groq: { try await self.send(requestBody, timeout: 15, source: "Dictation polish") })
         } catch {
             Log.api.warning("⚠️ Polishing failed — returning raw text")
             return rawText
@@ -559,7 +577,6 @@ final class TextPolisher {
     /// a timestamp that appears in the transcript (lines start with `**[HH:MM:SS]**`).
     /// Returns Markdown bullet lines, or "" when there's too little to segment.
     func chapters(transcript: String) async throws -> String {
-        guard !apiKey.isEmpty else { throw GroqError.missingAPIKey }
         let clipped = String(transcript.suffix(AppSettings.shared.summaryContextChars))
 
         let requestBody = ChatRequest(
@@ -576,7 +593,9 @@ final class TextPolisher {
             max_tokens: 400
         )
 
-        let content = try await send(requestBody, timeout: 30, source: "Chapters", overflow: true)
+        let content = try await withOnDeviceFallback(
+            apple: { await AppleIntelligence.chapters(transcript: transcript) },
+            groq: { try await self.send(requestBody, timeout: 30, source: "Chapters", overflow: true) })
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed == "NONE" ? "" : trimmed
     }
@@ -914,7 +933,6 @@ final class TextPolisher {
     }
 
     func liveBrief(transcript: String, template: SummaryTemplate = .builtIn(.general)) async throws -> LiveBrief {
-        guard !apiKey.isEmpty else { throw GroqError.missingAPIKey }
         // Recent context only — the running meeting, not the whole archive.
         let clipped = String(transcript.suffix(9_000))
         let body = ChatRequest(
@@ -932,7 +950,9 @@ final class TextPolisher {
             temperature: 0.2,
             max_tokens: 400
         )
-        let content = try await send(body, timeout: 20, role: .lightweight, source: "Live brief")
+        let content = try await withOnDeviceFallback(
+            apple: { await AppleIntelligence.liveBrief(transcript: clipped) },
+            groq: { try await self.send(body, timeout: 20, role: .lightweight, source: "Live brief") })
         return Self.parseLiveBrief(content)
     }
 
