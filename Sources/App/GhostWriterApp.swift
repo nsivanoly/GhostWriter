@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var meetingLastVoiceTime: Date?
     var meetingSegmentStart: Date?
     var meetingSilenceDebounce: TimeInterval { settings.silenceDebounce }
-    var meetingMaxSegmentSeconds: TimeInterval { settings.maxSegmentSeconds }
+    var meetingMaxSegmentSeconds: TimeInterval { GroqSegmentPolicy.shared.maxSeconds() }
 
     // Meeting mode state — microphone (self), accessed on micMeetingQueue
     let micMeetingQueue = DispatchQueue(label: "com.ghostwriter.meeting.mic", qos: .userInteractive)

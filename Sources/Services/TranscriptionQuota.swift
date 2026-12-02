@@ -85,6 +85,14 @@ final class TranscriptionQuota: @unchecked Sendable {
         return s.avoiding ? .low(remaining: max(0, refilled), limit: limit) : nil
     }
 
+    /// Share (0…1) of `model`'s request allowance spent, refill included; nil until Groq has told us.
+    func usedFraction(model: String, now: Date = Date()) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard let s = models[model], let limit = s.limit, let remaining = s.remaining else { return nil }
+        let refilled = min(Double(limit), remaining + now.timeIntervalSince(s.asOf) * Double(limit) / 86_400)
+        return max(0, min(1, 1 - refilled / Double(limit)))
+    }
+
     /// True the first time it's called after the cloud was last fine — so the "switching
     /// to on-device" notice is raised once per episode, not once per segment.
     func claimAnnouncement(avoiding: Bool) -> Bool {

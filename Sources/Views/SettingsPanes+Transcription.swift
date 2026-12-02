@@ -125,6 +125,12 @@ struct TranscriptionPane: View {
             Divider()
             Toggle("Use Groq's other Whisper models first", isOn: $settings.groqExtraWhisper)
             hint("Groq limits each model separately. When your chosen Whisper model is near its request or audio-time limit, GhostWriter moves to another Whisper model Groq currently offers before leaving the cloud. Models are read from Groq's live list, so nothing is hard-coded.")
+            if EngineOrder.parse(settings.transcriptionOrder).first == .groq {
+                Picker("Meeting segment length", selection: $settings.groqSegmentLength) {
+                    ForEach(GroqSegmentLength.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                hint("Each speech segment is one Groq request, and the free tier caps requests per day. Standard sends segments up to the limit set in Recording → Advanced; Long lets them grow to about 75 seconds, so a meeting uses far fewer requests (text appears a little later). Auto stays Standard until over half of Groq's allowance is spent, then goes Long until it recovers.")
+            }
             if hasLocalEngine {
                 Toggle("Switch to this Mac before Groq's limits run out", isOn: $settings.transcriptionQuotaRouting)
                 hint("A meeting sends one request per speech segment and Groq's free tier caps them per day. GhostWriter reads what's left and moves to a local engine when only a few remain, then returns as the allowance refills.")

@@ -1113,6 +1113,7 @@ final class AppSettings: ObservableObject {
     @Setting(Key.offlineFallback, Default.offlineFallback) var offlineFallback: Bool
     @Setting(Key.transcriptionQuotaRouting, Default.transcriptionQuotaRouting) var transcriptionQuotaRouting: Bool
     @Setting(Key.groqExtraWhisper, Default.groqExtraWhisper) var groqExtraWhisper: Bool
+    @Setting(Key.groqSegmentLength, Default.groqSegmentLength) var groqSegmentLength: String
     /// Which engines transcribe, in order (comma-separated tier ids; see `EngineOrder`).
     @Setting(Key.transcriptionOrder, Default.transcriptionOrder) var transcriptionOrder: String
     /// On-device Whisper (WhisperKit) as the tier between Groq and Apple's recognizer.

@@ -113,6 +113,21 @@ final class GroqWhisperRouter: @unchecked Sendable {
         }
     }
 
+    // MARK: Strain
+
+    /// How much of its allowance the *best-off* candidate has spent (0…1): the larger of its
+    /// request share and its audio-time share of the hour/day (audio only once a limit is known).
+    /// 0 when nothing is known yet.
+    func strain(candidates: [String], now: Date = Date()) -> Double {
+        let values: [Double] = candidates.map { model in
+            var v = quota.usedFraction(model: model, now: now) ?? 0
+            let limits: [Window: Double] = { lock.lock(); defer { lock.unlock() }; return ledgers[model]?.limits ?? [:] }()
+            for (w, limit) in limits where limit > 0 { v = max(v, used(model: model, window: w, now: now) / limit) }
+            return v
+        }
+        return values.min() ?? 0
+    }
+
     // MARK: Routing
 
     /// Pick the model for a segment of `seconds` audio, or say why none has room.
@@ -150,5 +165,61 @@ final class GroqWhisperRouter: @unchecked Sendable {
             return candidates.first ?? settings.transcriptionModel
         }
         return m
+    }
+}
+
+// MARK: - Segment length
+
+/// How long a live-meeting speech segment may grow before it is sent to Groq. Every segment
+/// is one request and Groq caps requests per day, so longer segments stretch the allowance
+/// (a held phrase appears later, and long segments give Whisper more context).
+enum GroqSegmentLength: String, CaseIterable, Identifiable {
+    case standard, long, auto
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .long:     return "Long"
+        case .auto:     return "Auto"
+        }
+    }
+
+    /// The ceiling used for "Long".
+    static let longSeconds: TimeInterval = 75
+    /// Auto goes long above this share of the allowance spent, and returns below `autoRelease`.
+    static let autoEngage = 0.5, autoRelease = 0.35
+
+    /// Whether Auto should currently be long, given the allowance spent and where it was.
+    static func autoIsLong(strain: Double, wasLong: Bool) -> Bool {
+        wasLong ? strain > autoRelease : strain > autoEngage
+    }
+}
+
+/// Resolves the live segment ceiling, caching the strain reading so the per-buffer audio
+/// path stays cheap and latching Auto so it doesn't flap.
+final class GroqSegmentPolicy: @unchecked Sendable {
+    static let shared = GroqSegmentPolicy()
+    private let lock = NSLock()
+    private var longLatched = false
+    private var checkedAt = Date.distantPast
+
+    func maxSeconds(now: Date = Date()) -> TimeInterval {
+        let s = AppSettings.shared
+        let standard = s.maxSegmentSeconds
+        guard !s.localOnlyMode, EngineOrder.parse(s.transcriptionOrder).first == .groq else { return standard }
+        switch GroqSegmentLength(rawValue: s.groqSegmentLength) ?? .auto {
+        case .standard: return standard
+        case .long:     return max(standard, GroqSegmentLength.longSeconds)
+        case .auto:
+            lock.lock(); defer { lock.unlock() }
+            if now.timeIntervalSince(checkedAt) >= 5 {
+                checkedAt = now
+                let strain = GroqWhisperRouter.shared.strain(
+                    candidates: GroqWhisperRouter.candidates(extra: s.groqExtraWhisper, configured: s.transcriptionModel), now: now)
+                longLatched = GroqSegmentLength.autoIsLong(strain: strain, wasLong: longLatched)
+            }
+            return longLatched ? max(standard, GroqSegmentLength.longSeconds) : standard
+        }
     }
 }

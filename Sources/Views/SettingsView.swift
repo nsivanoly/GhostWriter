@@ -175,6 +175,7 @@ fileprivate enum SettingsSearchIndex {
         .init(label: "Text engine — Groq or Apple Intelligence", section: .ai, keywords: ["prefer on-device ai", "apple intelligence", "private", "local llm", "fallback", "summaries", "drafts"]),
         .init(label: "Custom vocabulary & replacements", section: .transcription, keywords: ["glossary", "names", "jargon", "accuracy", "wrong => right"]),
         .init(label: "Max audio import size", section: .transcription, keywords: ["import", "audio file", "transcribe file", "mb"]),
+        .init(label: "Meeting segment length (Groq)", section: .transcription, keywords: ["long segments", "requests per day", "auto", "standard", "limit"]),
         .init(label: "Use Groq's other Whisper models first", section: .transcription, keywords: ["model switching", "rotate", "limit", "whisper-large-v3-turbo"]),
         // Transcription
         .init(label: "Transcription engine order", section: .transcription, keywords: ["groq", "whisperkit", "apple", "fallback", "first", "priority", "which engine", "reorder", "local", "cloud"]),
