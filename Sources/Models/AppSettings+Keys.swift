@@ -254,7 +254,7 @@ extension AppSettings {
         static let digestHour                      = 9
         static let digestWeekday                   = 2       // Monday
         static let staleRelationshipDays           = 30
-        static let transcriptionLanguage           = "en"
+        static let transcriptionLanguage           = ""   // auto-detect (Whisper identifies the language per segment)
         static let dictationHistoryOn              = true
         static let dictationHistoryLimit           = 20
         static let captionLingerSeconds: Double    = 6.0

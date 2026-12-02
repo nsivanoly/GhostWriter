@@ -60,7 +60,14 @@ struct WhisperKitSettingsView: View {
             Text("A loaded model holds roughly 1 GB of RAM. It reloads in the background the next time it's needed — segments in the meantime use Apple's recognizer.")
                 .font(.caption).foregroundColor(.secondary)
         }
-        EmptyView().onAppear { refresh() }
+        // Loading and downloading finish in the background, so keep the status row honest
+        // while this pane is on screen.
+        EmptyView().task {
+            while !Task.isCancelled {
+                refresh()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
     }
 
     // MARK: Pieces

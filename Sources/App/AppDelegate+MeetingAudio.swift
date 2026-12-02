@@ -158,6 +158,8 @@ extension AppDelegate {
                         self.meetingNotes.append(segment: trimmed, speaker: segment.speaker, at: segment.capturedAt)
                         Log.meeting.info("✅ Recovered segment from \(segment.capturedAt)")
                     }
+                } catch let error as OfflineTranscriber.OfflineError where error.isNoSpeech {
+                    continue   // no words in it — not a failure worth retrying or flagging
                 } catch {
                     segment.attempts += 1
                     if segment.attempts >= self.maxRetryAttempts {
@@ -281,6 +283,10 @@ extension AppDelegate {
                 if showCaption, self.settings.overlayMode == .captions {
                     await MainActor.run { [weak self] in self?.appState.meetingCaption = trimmed }
                 }
+            } catch let error as OfflineTranscriber.OfflineError where error.isNoSpeech {
+                // The engine ran fine and found no words (silence, music, another language) —
+                // nothing to retry and no gap to flag.
+                Log.meeting.info("🔇 \(segment.speaker): no speech recognised in a \(segment.audio.count / 32_000)s segment")
             } catch {
                 Log.meeting.error("❌ \(segment.speaker) transcription error: \(error.localizedDescription)")
                 await MainActor.run { [weak self] in

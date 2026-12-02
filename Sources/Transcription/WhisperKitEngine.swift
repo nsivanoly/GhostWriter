@@ -14,10 +14,11 @@ actor WhisperKitEngine {
     static let shared = WhisperKitEngine()
 
     enum EngineError: LocalizedError {
-        case notDownloaded, noAudio
+        case notDownloaded, loading, noAudio
         var errorDescription: String? {
             switch self {
             case .notDownloaded: return "The WhisperKit model hasn't been downloaded yet."
+            case .loading:       return "The WhisperKit model is still loading into memory."
             case .noAudio:       return "No audio to transcribe."
             }
         }
@@ -146,7 +147,7 @@ actor WhisperKitEngine {
         guard Self.isDownloaded(variant) else { throw EngineError.notDownloaded }
         guard let pipe = pipeline, loadedVariant == variant else {
             warmUp(variant: variant)
-            throw EngineError.notDownloaded
+            throw EngineError.loading
         }
         let samples = Self.floats(from: pcm)
         guard !samples.isEmpty else { throw EngineError.noAudio }

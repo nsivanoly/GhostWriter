@@ -107,7 +107,7 @@ final class OfflineTranscriber {
                 Log.api.warning("⚠️ SpeechAnalyzer failed (\(error.localizedDescription)) — trying the older on-device recognizer")
             }
         }
-        let preferred = SFSpeechRecognizer(locale: Locale(identifier: language))
+        let preferred = SFSpeechRecognizer(locale: Locale(identifier: language.isEmpty ? Locale.current.identifier : language))
         let recognizer: SFSpeechRecognizer
         if let preferred, preferred.isAvailable, preferred.supportsOnDeviceRecognition {
             recognizer = preferred
