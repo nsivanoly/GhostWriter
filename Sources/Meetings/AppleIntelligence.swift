@@ -227,6 +227,49 @@ enum AppleIntelligence {
                               source: "Live brief (on-device)")
     }
 
+    /// Proof-of-concept success criteria, one per line (mirrors `TextPolisher.extractPocCriteria`).
+    static func pocCriteria(transcript: String) async -> String? {
+        let instructions = """
+        From this meeting transcript, extract the proof-of-concept SUCCESS CRITERIA — specific, measurable \
+        outcomes the POC must demonstrate (acceptance criteria, "success looks like…", must-work requirements). \
+        One concise, testable statement per line, no bullets, no numbering, no preamble. Only criteria actually \
+        discussed — never invent. If none are stated, output exactly NONE.
+        """
+        return await generate(instructions: instructions, prompt: await condense(transcript), source: "POC criteria (on-device)")
+    }
+
+    /// Objections and competitors as Markdown (mirrors `TextPolisher.extractObjectionsAndCompetitors`).
+    /// Anything that isn't in the expected shape is treated as "none found".
+    static func objections(transcript: String) async -> String? {
+        let instructions = """
+        From this meeting transcript extract, using ONLY what was said: OBJECTIONS the customer raised \
+        (price, security, timeline, integration effort, missing feature, authority) and COMPETITORS mentioned. \
+        Output Markdown in exactly this shape, omitting a section with no items:
+        ### Objections
+        - **<short label>** — <the objection in one line>. _Response:_ <response, or "none given">.
+        ### Competitors
+        - **<name>** — <context in one line>.
+        No preamble. If neither is present, output exactly NONE.
+        """
+        guard let out = await generate(instructions: instructions, prompt: await condense(transcript),
+                                       source: "Objections & competitors (on-device)") else { return nil }
+        let t = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.uppercased() == "NONE" { return "NONE" }
+        return t.contains("### Objections") || t.contains("### Competitors") ? t : "NONE"
+    }
+
+    /// Agenda coverage as JSON text (`covered` / `new_topics`), parsed like the cloud reply.
+    static func agenda(numberedAgenda: String, knownList: String, transcript: String) async -> String? {
+        let instructions = """
+        You maintain a meeting's agenda as it unfolds. Respond with ONLY a JSON object, no prose:
+        "covered": the user's agenda item numbers (integers) meaningfully discussed — addressed, not name-dropped.
+        "new_topics": at most 2 genuinely NEW substantive topics not already known, as short noun phrases.
+        Prefer an empty "new_topics" over something marginal. Use only what's in the transcript.
+        """
+        let body = "AGENDA:\n\(numberedAgenda)\n\nKNOWN TOPICS:\n\(knownList)\n\nTRANSCRIPT:\n\(transcript.suffix(chunkChars - 1_500))"
+        return await generate(instructions: instructions, prompt: body, source: "Agenda coverage (on-device)")
+    }
+
     // MARK: Core
 
     /// Generate a response on-device, or nil if unavailable/failed. Input is clipped to

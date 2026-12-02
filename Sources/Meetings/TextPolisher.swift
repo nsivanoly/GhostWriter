@@ -606,7 +606,6 @@ final class TextPolisher {
     /// line, no bullets/numbering, or "" when none are stated. Used by the
     /// Catalog's POC tracker to seed criteria from an opportunity's meetings.
     func extractPocCriteria(transcript: String) async throws -> [String] {
-        guard !apiKey.isEmpty else { throw GroqError.missingAPIKey }
         let clipped = String(Self.summarizableBody(transcript).prefix(20_000))
         let requestBody = ChatRequest(
             model: model,   // measurable-criterion extraction is judgment-heavy — use the polishing model
@@ -625,7 +624,10 @@ final class TextPolisher {
             temperature: 0.2,
             max_tokens: 400
         )
-        let raw = try await send(requestBody, timeout: 40, source: "POC criteria").trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = try await withOnDeviceFallback(
+            apple: { await AppleIntelligence.pocCriteria(transcript: clipped) },
+            groq: { try await self.send(requestBody, timeout: 40, source: "POC criteria") })
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.uppercased() == "NONE" { return [] }
         return raw.components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "-*• \t")) }
@@ -639,7 +641,6 @@ final class TextPolisher {
     /// `### Objections` and/or `### Competitors` sub-section, or "" when neither
     /// is present. Draws only from the transcript — never invents.
     func extractObjectionsAndCompetitors(transcript: String) async throws -> String {
-        guard !apiKey.isEmpty else { throw GroqError.missingAPIKey }
         let clipped = String(Self.summarizableBody(transcript).prefix(20_000))
         let requestBody = ChatRequest(
             model: model,   // nuanced sales-signal reading — use the polishing model
@@ -671,7 +672,9 @@ final class TextPolisher {
             temperature: 0.2,
             max_tokens: 700
         )
-        let raw = try await send(requestBody, timeout: 40, source: "Objections & competitors", overflow: true)
+        let raw = try await withOnDeviceFallback(
+            apple: { await AppleIntelligence.objections(transcript: clipped) },
+            groq: { try await self.send(requestBody, timeout: 40, source: "Objections & competitors", overflow: true) })
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return raw.uppercased() == "NONE" ? "" : raw
     }
@@ -989,8 +992,6 @@ final class TextPolisher {
     func agendaStatus(userAgenda: [String], knownDynamic: [String] = [],
                       transcript: String, preferFast: Bool = true) async -> AgendaStatus {
         let items = userAgenda.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard !apiKey.isEmpty else { return AgendaStatus(userCovered: Array(repeating: false, count: items.count)) }
-
         // Discovery reads the whole meeting, not just the tail, so a topic from
         // early on isn't forgotten once it scrolls out of the recent window.
         let clipped = String(transcript.suffix(AppSettings.shared.summaryContextChars))
@@ -1022,7 +1023,9 @@ final class TextPolisher {
             temperature: 0,
             max_tokens: 220
         )
-        guard let content = try? await send(body, timeout: 18, role: preferFast ? .lightweight : .summary, source: "Agenda coverage"),
+        guard let content = try? await withOnDeviceFallback(
+                apple: { await AppleIntelligence.agenda(numberedAgenda: numberedAgenda, knownList: knownList, transcript: clipped) },
+                groq: { try await self.send(body, timeout: 18, role: preferFast ? .lightweight : .summary, source: "Agenda coverage") }),
               let obj = Self.firstJSONObject(in: content)
         else { return AgendaStatus(userCovered: Array(repeating: false, count: items.count)) }
 
