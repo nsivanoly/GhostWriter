@@ -26,7 +26,7 @@ struct SegmentPacker {
         var speaker: String
 
         /// Duration in seconds (32,000 bytes per second).
-        var seconds: Double { Double(audio.count) / 32_000 }
+        var seconds: Double { AudioTranscoder.seconds(ofPCMBytes: audio.count) }
     }
 
     /// Merged segments are never longer than this (Whisper's comfortable ~25 s).
@@ -46,14 +46,12 @@ struct SegmentPacker {
     /// Speech has just begun on this channel — a held segment should wait for it.
     mutating func speechStarted() { if held != nil { speechBegan = true } }
 
-    var hasHeld: Bool { held != nil }
-
     /// A segment the voice detector just closed. Returns the segments to send now.
     mutating func offer(_ segment: Segment, now: Date) -> [Segment] {
         var ready: [Segment] = []
         if let h = held {
             held = nil; speechBegan = false
-            let combined = h.segment.seconds + Double(Self.gap.count) / 32_000 + segment.seconds
+            let combined = h.segment.seconds + AudioTranscoder.seconds(ofPCMBytes: Self.gap.count) + segment.seconds
             if h.segment.speaker == segment.speaker, combined <= maxSeconds {
                 var merged = h.segment
                 merged.audio.append(Self.gap)

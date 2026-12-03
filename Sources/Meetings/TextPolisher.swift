@@ -284,8 +284,6 @@ final class TextPolisher {
     /// Groq API key — read from Keychain (never stored in source).
     private var apiKey: String { KeychainService.groqAPIKey() ?? "" }
 
-    /// OpenAI-compatible API base URL (Groq by default; user-configurable).
-    private var baseURL: String { AppSettings.shared.apiBaseURL }
     private let session = URLSession.shared
     // Model ids resolve the user's choice against Groq's live catalog (see
     // ModelResolver): an unavailable pick routes to the best available fallback
@@ -335,9 +333,8 @@ final class TextPolisher {
     static let appleModelID = "apple-on-device"
     private static let appleFooter = "\n\n_— generated on-device with Apple Intelligence_"
 
-    /// Run a cached generation with graceful degradation:
-    ///  • Local-only mode → straight to the on-device model (never touches the network).
-    ///  • Otherwise → Groq first; on failure, fall back to the on-device model.
+    /// Run a cached generation with graceful degradation, in the order `TextFlow` decides
+    /// (Local-only → Apple only; "Apple first" → Apple then Groq; default → Groq then Apple).
     /// Cloud results cache under the Groq model id, on-device under `appleModelID`;
     /// both are consulted on lookup so an offline result is reused next time too.
     private func generateCached(kind: AICache.Kind, source: String, version: Int,
@@ -353,53 +350,19 @@ final class TextPolisher {
             AICache.shared.store(out, kind: kind, source: source, model: Self.appleModelID, version: version)
             return out
         }
-        // Local-only mode: on-device only, never touches the network.
-        if AppSettings.shared.localOnlyMode {
-            if let a = await apple() { return storeApple(a) }
-            throw GroqError.apiError(statusCode: 0,
-                message: "On-device AI unavailable. \(AppleIntelligence.unavailableReason ?? "")")
-        }
-        // User preference: prefer the on-device model when it's available, and
-        // only fall back to Groq if it isn't (or produced nothing).
-        if AppSettings.shared.preferOnDeviceAI, AppleIntelligence.isAvailable {
-            if let a = await apple() { return storeApple(a) }
-        }
-        guard !apiKey.isEmpty else {
-            if let a = await apple() { return storeApple(a) }
-            throw GroqError.missingAPIKey
-        }
-        do {
-            let r = try await groq()
-            AICache.shared.store(r, kind: kind, source: source, model: model, version: version)
-            return r
-        } catch {
-            // Groq failed (rate limit, offline, …) — try the on-device model.
-            if AppSettings.shared.onDeviceAIFallback, let a = await apple() { return storeApple(a) }
-            throw error
+        let result = try await TextFlow.run(appleFirstAllowed: true, hasGroqKey: !apiKey.isEmpty, groq: groq, apple: apple)
+        switch result.engine {
+        case .apple: return storeApple(result.value)
+        case .groq:
+            AICache.shared.store(result.value, kind: kind, source: source, model: model, version: version)
+            return result.value
         }
     }
 
-    /// Groq first, Apple Intelligence when Groq can't — for tasks that aren't cached.
-    ///  • Local-only mode → on-device only (never the network).
-    ///  • No API key, or Groq fails (rate limit, outage, offline) → on-device when the user's
-    ///    "Use Apple Intelligence when Groq can't" switch is on.
-    /// Throws the Groq error when there is no on-device answer either.
+    /// Groq first, Apple Intelligence when Groq can't — for tasks that aren't cached and where
+    /// speed matters, so the user's "Apple first" choice doesn't apply. Order lives in `TextFlow`.
     private func withOnDeviceFallback<T>(apple: () async -> T?, groq: () async throws -> T) async throws -> T {
-        let settings = AppSettings.shared
-        if settings.localOnlyMode {
-            if let a = await apple() { return a }
-            throw GroqError.apiError(statusCode: 0, message: "On-device AI unavailable. \(AppleIntelligence.unavailableReason ?? "")")
-        }
-        guard !apiKey.isEmpty else {
-            if settings.onDeviceAIFallback, let a = await apple() { return a }
-            throw GroqError.missingAPIKey
-        }
-        do {
-            return try await groq()
-        } catch {
-            if settings.onDeviceAIFallback, let a = await apple() { return a }
-            throw error
-        }
+        try await TextFlow.run(appleFirstAllowed: false, hasGroqKey: !apiKey.isEmpty, groq: groq, apple: apple).value
     }
 
     // MARK: - Polishing
@@ -1309,28 +1272,26 @@ final class TextPolisher {
         }
     }
 
-    private func perform(_ body: ChatRequest, timeout: TimeInterval, source: String,
-                         retries: Int? = nil) async throws -> String {
-        var body = body
-        // Reasoning models (gpt-oss) burn the token budget on hidden reasoning;
-        // cap the effort so the visible answer still fits.
+    /// The JSON payload for a chat call plus the tokens it will count against Groq's
+    /// tokens-per-minute allowance (~4 characters per token is close enough to pace by).
+    /// Reasoning models (gpt-oss) burn the token budget on hidden reasoning, so their effort
+    /// is capped to keep the visible answer inside the budget.
+    private static func encode(_ request: ChatRequest) throws -> (payload: Data, estimatedTokens: Int) {
+        var body = request
         if body.model.contains("gpt-oss"), body.reasoning_effort == nil { body.reasoning_effort = "low" }
         let payload = try JSONEncoder().encode(body)
-        let url = URL(string: "\(baseURL)/chat/completions")!
+        return (payload, payload.count / 4 + body.max_tokens)
+    }
+
+    private func perform(_ body: ChatRequest, timeout: TimeInterval, source: String,
+                         retries: Int? = nil) async throws -> String {
+        let (payload, estimatedTokens) = try Self.encode(body)
         let key = apiKey
         let modelID = body.model
 
-        // Groq counts input + max_tokens against the tokens-per-minute allowance;
-        // ~4 characters per token is close enough to pace by.
-        let estimatedTokens = payload.count / 4 + body.max_tokens
-
         return try await AIGate.shared.run(.chat, model: modelID, estimatedTokens: estimatedTokens,
                                            retries: retries) { [session] in
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.timeoutInterval = timeout
+            var request = GroqRequest.make("chat/completions", key: key, timeout: timeout, contentType: "application/json")
             request.httpBody = payload
 
             let started = Date()
@@ -1435,24 +1396,14 @@ final class TextPolisher {
         var body = body
         body.stream = true
         body.stream_options = .init(include_usage: true)
-        if body.model.contains("gpt-oss"), body.reasoning_effort == nil { body.reasoning_effort = "low" }
-        let payload = try JSONEncoder().encode(body)
-        let url = URL(string: "\(baseURL)/chat/completions")!
+        let (payload, estimatedTokens) = try Self.encode(body)
         let key = apiKey
         let modelID = body.model
 
-        // Groq counts input + max_tokens against the tokens-per-minute allowance;
-        // ~4 characters per token is close enough to pace by.
-        let estimatedTokens = payload.count / 4 + body.max_tokens
-
         return try await AIGate.shared.run(.chat, model: modelID, estimatedTokens: estimatedTokens,
                                            retries: retries) { [session] in
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-            request.timeoutInterval = timeout
+            var request = GroqRequest.make("chat/completions", key: key, timeout: timeout,
+                                           contentType: "application/json", accept: "text/event-stream")
             request.httpBody = payload
 
             let started = Date()

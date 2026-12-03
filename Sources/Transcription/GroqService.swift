@@ -14,8 +14,6 @@ final class GroqService {
     /// Groq API key — read from Keychain (set once at launch, never stored in source).
     private var apiKey: String { KeychainService.groqAPIKey() ?? "" }
 
-    /// OpenAI-compatible API base URL (Groq by default; user-configurable).
-    private var baseURL: String { AppSettings.shared.apiBaseURL }
     private let session = URLSession.shared
 
     /// Groq's Whisper per-request upload ceiling, in bytes. Held just under the
@@ -48,7 +46,7 @@ final class GroqService {
             timeout: TimeInterval(AppSettings.shared.transcriptionTimeout), context: context,
             source: source, model: model)
         // Bill estimate: 16 kHz, 16-bit, mono PCM → 2 bytes/sample.
-        let seconds = Double(audioData.count) / 2.0 / 16_000.0
+        let seconds = AudioTranscoder.seconds(ofPCMBytes: audioData.count)
         UsageStats.shared.recordTranscription(audioSeconds: seconds)
         logTranscription(source: source, audioSeconds: seconds, model: model)
         return text
@@ -111,11 +109,8 @@ final class GroqService {
             .transcription, configured: AppSettings.shared.transcriptionModel)
 
         let boundary = UUID().uuidString
-        var request = URLRequest(url: URL(string: "\(baseURL)/audio/transcriptions")!)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = timeout
+        var request = GroqRequest.make("audio/transcriptions", key: apiKey, timeout: timeout,
+                                       contentType: "multipart/form-data; boundary=\(boundary)")
 
         var body = Data()
         // Model parameter (user-configurable in Settings; resolved above).

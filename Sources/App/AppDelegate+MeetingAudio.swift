@@ -258,7 +258,7 @@ extension AppDelegate {
     /// at that point, stamped with when the speech was captured.
     func transcribeMeetingSegment(_ audio: Data, capturedAt: Date) async throws -> String {
         let (text, engine) = try await transcribeTracked(audio, context: meetingNotes.promptContext, engine: engineTimeline.preferred)
-        let seconds = Double(audio.count) / 32_000
+        let seconds = AudioTranscoder.seconds(ofPCMBytes: audio.count)
         if let event = engineTimeline.record(engine, capturedAt: capturedAt, audioSeconds: seconds),
            let marker = EngineTimeline.markerText(for: event) {
             Log.meeting.info("🎙️ \(marker)")

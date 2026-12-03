@@ -25,44 +25,6 @@ final class OfflineTranscriber {
         }
     }
 
-    /// Transcribe 16kHz/16-bit/mono PCM data on-device, honoring the
-    /// configured transcription language (falling back to en-US when the
-    /// language has no on-device recognizer). `context` (recent transcript)
-    /// biases recognition toward names/jargon, mirroring the Whisper prompt on
-    /// the online path.
-    func transcribe(audioData: Data, context: String = "") async throws -> String {
-        try await transcribeTracked(audioData: audioData, context: context).text
-    }
-
-    /// `transcribe` that also says whether on-device Whisper produced the text (and which
-    /// model) or Apple's recognizer did. Walks the on-device tiers in the user's engine
-    /// order (WhisperKit, Apple); a tier that can't run drops through to the next.
-    func transcribeTracked(audioData: Data, context: String = "") async throws
-        -> (text: String, whisperKitModel: String?) {
-        let settings = AppSettings.shared
-        let tiers = EngineOrder.candidates(order: settings.transcriptionOrder, localOnly: true,
-                                           whisperKitEnabled: settings.whisperKitEnabled, appleEnabled: true)
-        var lastError: Error = OfflineError.unavailable
-        for tier in tiers {
-            do {
-                switch tier {
-                case .whisperKit:
-                    let r = try await transcribeWhisperKit(audioData: audioData, context: context)
-                    return (r.text, r.model)
-                case .apple:
-                    return (try await transcribeApple(audioData: audioData, context: context), nil)
-                case .groq:
-                    continue
-                }
-            } catch let error as OfflineError where error.isNoSpeech {
-                throw error
-            } catch {
-                lastError = error
-            }
-        }
-        throw lastError
-    }
-
     /// On-device Whisper for one segment. Throws when it's off, not downloaded, still
     /// loading, stepping aside, or failed — the caller moves to the next tier.
     func transcribeWhisperKit(audioData: Data, context: String = "") async throws -> (text: String, model: String) {
@@ -100,7 +62,7 @@ final class OfflineTranscriber {
                 guard !text.isEmpty else { throw OfflineError.noResult }
                 APIUsageLog.shared.recordOnDevice(
                     kind: .transcription, source: "On-device transcription", model: "apple-speechanalyzer",
-                    audioSeconds: Double(audioData.count) / 32_000,
+                    audioSeconds: AudioTranscoder.seconds(ofPCMBytes: audioData.count),
                     latencyMs: Int(Date().timeIntervalSince(started) * 1000))
                 return AppSettings.shared.applyReplacements(to: text)
             } catch let error as OfflineError {
@@ -148,7 +110,7 @@ final class OfflineTranscriber {
                     } else {
                         APIUsageLog.shared.recordOnDevice(
                             kind: .transcription, source: "On-device transcription", model: "apple-speech",
-                            audioSeconds: Double(audioData.count) / 32_000)
+                            audioSeconds: AudioTranscoder.seconds(ofPCMBytes: audioData.count))
                         continuation.resume(returning: AppSettings.shared.applyReplacements(to: text))
                     }
                 } else if let error {

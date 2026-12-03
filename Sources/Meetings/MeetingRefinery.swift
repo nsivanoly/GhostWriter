@@ -153,7 +153,7 @@ enum MeetingRefinery {
         // have a go, so the note still gets a summary and a real title. Quality is lower
         // and the summary says where it came from.
         var summaryOnDevice = false
-        if settings.onDeviceAIFallback, AppleIntelligence.isAvailable {
+        if TextFlow.appleMayStepIn {
             if wantsSummarySection, summaryRaw == nil, summaryError != nil {
                 let asks = TextPolisher.summarySections(
                     template: settings.selectedTemplate, includeSummary: wantsSummary, includeActionItems: wantsActions,

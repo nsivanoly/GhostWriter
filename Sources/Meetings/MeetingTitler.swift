@@ -68,7 +68,7 @@ enum MeetingTitler {
                 topicOnlyTitle: settings.titleIncludesAccount, includePeople: false, fields: [])
         }
         // Local-only mode, or Groq unavailable: Apple's on-device model can name it too.
-        if facts.title.isEmpty, settings.localOnlyMode || settings.onDeviceAIFallback, AppleIntelligence.isAvailable,
+        if facts.title.isEmpty, TextFlow.appleMayStepIn,
            let local = await AppleIntelligence.meetingFacts(
             transcript: transcript, includeTitle: true, topicOnlyTitle: settings.titleIncludesAccount) {
             facts = local

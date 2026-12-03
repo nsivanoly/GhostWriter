@@ -102,22 +102,4 @@ final class TranscriptionQuota: @unchecked Sendable {
         announced = true
         return true
     }
-
-    // MARK: Header parsing
-
-    /// Groq's `reset-*` / `retry-after` style durations: "2m52.8s", "1ms", "23h59m", "45s", "1.5".
-    static func parseDuration(_ text: String) -> TimeInterval? {
-        var total = 0.0, found = false
-        let scanner = Scanner(string: text.trimmingCharacters(in: .whitespaces))
-        while !scanner.isAtEnd {
-            guard let n = scanner.scanDouble() else { return found ? total : nil }
-            found = true
-            if scanner.scanString("ms") != nil { total += n / 1000 }
-            else if scanner.scanString("h") != nil { total += n * 3600 }
-            else if scanner.scanString("m") != nil { total += n * 60 }
-            else if scanner.scanString("s") != nil { total += n }
-            else { total += n }
-        }
-        return found ? total : nil
-    }
 }

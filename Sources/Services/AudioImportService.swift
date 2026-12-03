@@ -576,41 +576,34 @@ final class AudioImportService: ObservableObject {
     /// straight to done.
     private func transcribe(_ url: URL, mime: String, seconds: Double,
                             onProgress: @escaping (Double, String) -> Void = { _, _ in }) async throws -> String {
-        // Walk the engines in order (Settings, or the one picked for this batch). Groq keeps
-        // its chunked, compressed upload; the on-device engines take the decoded PCM.
-        let tiers = EngineOrder.candidates(order: settings.transcriptionOrder, localOnly: settings.localOnlyMode,
-                                           whisperKitEnabled: settings.whisperKitEnabled,
-                                           appleEnabled: settings.offlineFallback, preferred: engineChoice)
-        // Normalize to a compact 16 kHz-mono PCM when we can decode the file. Containers
-        // Core Audio can't read (ogg/opus/webm) can't be decoded, so only Groq can take them as-is.
+        // Same engine flow as live transcription (`TranscriptionFlow`): the user's order, or the
+        // engine picked for this batch; Groq model switching and the early move on-device.
+        // Groq keeps its chunked, compressed upload; the on-device engines take the decoded PCM.
+        // Containers Core Audio can't read (ogg/opus/webm) can't be decoded, so only Groq takes them.
         let pcm = try? AudioFileImporter.decodePCM16k(from: url)
-        var failures: [Error] = []
-        for tier in tiers {
-            do {
-                switch tier {
-                case .groq:
-                    if let pcm { return Redactor.redact(try await cloudTranscribe(pcm16k: pcm, onProgress: onProgress)) }
-                    return Redactor.redact(try await groq.transcribe(fileURL: url, mimeType: mime, audioSeconds: seconds,
-                                                                  model: GroqWhisperRouter.shared.modelForUpload(seconds: seconds)))
-                case .whisperKit:
+        do {
+            let result = try await TranscriptionFlow.run(preferred: engineChoice, seconds: seconds, engines: .init(
+                groq: { [self] model in
+                    if let pcm { return try await cloudTranscribe(pcm16k: pcm, onProgress: onProgress) }
+                    return try await groq.transcribe(fileURL: url, mimeType: mime, audioSeconds: seconds, model: model)
+                },
+                whisperKit: { [self] in
                     guard let pcm else { throw AudioFileImporter.ImportError.decodeFailed }
                     onProgress(0, "Transcribing on this Mac…")
-                    return Redactor.redact(try await offline.transcribeWhisperKit(audioData: pcm).text)
-                case .apple:
+                    return try await offline.transcribeWhisperKit(audioData: pcm)
+                },
+                apple: { [self] in
                     guard let pcm else { throw AudioFileImporter.ImportError.decodeFailed }
                     onProgress(0, "Transcribing with Apple's recognizer…")
-                    return Redactor.redact(try await offline.transcribeApple(audioData: pcm))
-                }
-            } catch let error as OfflineTranscriber.OfflineError where error.isNoSpeech {
-                throw error
-            } catch {
-                failures.append(error)
-            }
+                    return try await offline.transcribeApple(audioData: pcm)
+                }))
+            return Redactor.redact(result.text)
+        } catch let failure as TranscriptionFlow.Failure {
+            guard let first = failure.errors.first else { throw AudioFileImporter.ImportError.decodeFailed }
+            if failure.errors.count == 1 { throw first }
+            throw AudioFileImporter.ImportError.transcriptionFailed(
+                primary: first.localizedDescription, fallback: failure.last.localizedDescription)
         }
-        guard let first = failures.first else { throw AudioFileImporter.ImportError.decodeFailed }
-        if failures.count == 1 { throw first }
-        throw AudioFileImporter.ImportError.transcriptionFailed(
-            primary: first.localizedDescription, fallback: failures.last?.localizedDescription ?? "")
     }
 
     /// Transcribe decoded 16 kHz PCM via Groq: compress to the smallest accepted
@@ -618,7 +611,7 @@ final class AudioImportService: ObservableObject {
     /// it on silence and stitch the pieces. Throws if every attempt fails.
     private func cloudTranscribe(pcm16k: Data,
                                  onProgress: (Double, String) -> Void) async throws -> String {
-        let totalSeconds = Double(pcm16k.count) / Double(AudioTranscoder.bytesPerSecond)
+        let totalSeconds = AudioTranscoder.seconds(ofPCMBytes: pcm16k.count)
 
         // 1) Whole clip — upload the first candidate that fits and Groq accepts.
         let whole = AudioTranscoder.uploadCandidates(pcm16k: pcm16k)
@@ -640,7 +633,7 @@ final class AudioImportService: ObservableObject {
             onProgress(Double(i) / Double(chunks.count), "Transcribing part \(i + 1) of \(chunks.count)…")
             let candidates = AudioTranscoder.uploadCandidates(pcm16k: chunk)
             defer { AudioTranscoder.cleanUp(candidates) }
-            let secs = Double(chunk.count) / Double(AudioTranscoder.bytesPerSecond)
+            let secs = AudioTranscoder.seconds(ofPCMBytes: chunk.count)
             guard let text = try await uploadFirstAccepted(
                 candidates, seconds: secs,
                 source: "Audio import (chunk \(i + 1)/\(chunks.count))") else {

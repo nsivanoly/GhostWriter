@@ -176,7 +176,7 @@ enum WhisperKitSelfTest {
             return "Couldn't prepare a test clip."
         }
         let pcm = data.dropFirst(44)   // canonical 44-byte WAV header
-        let seconds = Double(pcm.count) / 32_000
+        let seconds = AudioTranscoder.seconds(ofPCMBytes: pcm.count)
         do {
             await WhisperKitEngine.shared.warmUp(variant: variant)
             for _ in 0..<120 where await WhisperKitEngine.shared.state == .loading { try? await Task.sleep(nanoseconds: 500_000_000) }
