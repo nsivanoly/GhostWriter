@@ -123,6 +123,7 @@ extension AppSettings {
         static let networkShowTags        = "catalog.network.showTags"
         static let networkDerivedLinks    = "catalog.network.derivedLinks"
         static let networkAnimate         = "catalog.network.animate"
+        static let catalogSavedViews     = "catalog.savedViews"
         static let networkDormantDays     = "catalog.network.dormantDays"
         static let actionMyNames          = "catalog.actions.myNames"
         static let uiDateFormat           = "ui.dateFormat"
@@ -184,7 +185,7 @@ extension AppSettings {
                           quickNotesFolderPath, quickNoteNotify,
                           localOnlyMode, redactionEnabled, redactEmails, redactPhones, redactNumbers,
                           autoTagging, errorNotifications, verboseLogging, modelFailover,
-                          networkShowNotes, networkShowTags, networkDerivedLinks, networkAnimate, networkDormantDays, actionMyNames,
+                          networkShowNotes, networkShowTags, networkDerivedLinks, networkAnimate, networkDormantDays, catalogSavedViews, actionMyNames,
                           uiDateFormat, pdfPaperSize,
                           browserTabDetection, domainStyleRules,
                           saveDictations, dictationsFolderPath, dictationOrganization, audioImportMaxMB,
@@ -313,6 +314,7 @@ extension AppSettings {
         static let networkDerivedLinks             = true    // person/tag ↔ organisation links computed from notes
         static let networkAnimate                  = true    // live layout animation (off = settle instantly)
         static let networkDormantDays: Int         = 45      // days without a note before an account counts as dormant
+        static let catalogSavedViews               = ""      // JSON of saved Catalog list views (Action Items, POCs)
         static let actionMyNames                   = ""      // extra names for the Action Items "Me" filter (comma-separated)
         static let uiDateFormat                    = "dd MMM yyyy"
         static let pdfPaperSize                     = "letter"   // "letter" | "a4"

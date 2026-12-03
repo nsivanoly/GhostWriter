@@ -1217,6 +1217,8 @@ final class AppSettings: ObservableObject {
     @Setting(Key.networkAnimate, Default.networkAnimate) var networkAnimate: Bool
     /// Names the notes use for you, beyond your "You" speaker label (comma-separated,
     /// e.g. "Siva") — what the **Me** filter in Catalog → Action Items matches.
+    /// Saved Catalog list views (JSON, managed from the bookmark menu on each list).
+    @Setting(Key.catalogSavedViews, Default.catalogSavedViews) var catalogSavedViews: String
     @Setting(Key.actionMyNames, Default.actionMyNames) var actionMyNames: String
 
     /// The names that mean "me" in action-item owners: your speaker label plus `actionMyNames`.

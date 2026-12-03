@@ -153,12 +153,42 @@ struct ActionItemsList: View {
                 tile(.done, counts.done, .green, "checkmark.circle.fill")]
     }
 
+    // MARK: Saved views
+
+    private func captureView() -> [String: String] {
+        let owner: String
+        switch ownerChoice {
+        case .anyone: owner = "anyone"
+        case .me: owner = "me"
+        case .unassigned: owner = "unassigned"
+        case .named(let n): owner = "named:" + n
+        }
+        return ["status": filter.status.rawValue, "query": filter.query, "owner": owner, "range": range.rawValue,
+                "scopeKind": scopeKind, "scopeID": scopeID, "grouping": grouping.rawValue,
+                "sort": sort.rawValue, "ascending": ascending ? "1" : "0"]
+    }
+
+    private func applyView(_ v: [String: String]) {
+        filter.status = v["status"].flatMap(ActionStatus.init(rawValue:)) ?? .open
+        filter.query = v["query"] ?? ""
+        let owner = v["owner"] ?? "anyone"
+        ownerChoice = owner == "me" ? .me : owner == "unassigned" ? .unassigned
+            : owner.hasPrefix("named:") ? .named(String(owner.dropFirst(6))) : .anyone
+        range = v["range"].flatMap(DateRange.init(rawValue:)) ?? .quarter
+        scopeKind = v["scopeKind"] ?? ""
+        scopeID = v["scopeID"] ?? ""
+        grouping = v["grouping"].flatMap(ActionGrouping.init(rawValue:)) ?? .due
+        sort = v["sort"].flatMap(ActionSort.init(rawValue:)) ?? .due
+        ascending = v["ascending"] != "0"
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             SummaryStrip(tiles: summaryTiles)
             HStack(spacing: 10) {
                 Spacer()
                 EntitySearchBar(text: $filter.query, placeholder: "Search action items").frame(width: 190)
+                SavedViewsMenu(surface: .actions, capture: captureView, apply: applyView)
                 Button { Task { await scan() } } label: { Image(systemName: "arrow.clockwise") }
                     .help("Rescan notes")
             }

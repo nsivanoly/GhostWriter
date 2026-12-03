@@ -277,6 +277,26 @@ struct PocProjectList: View {
         grouping == .date ? DateGrouping.allKeys(dateTree) : Set(groups.map(\.key))
     }
 
+    // MARK: Saved views
+
+    private func captureView() -> [String: String] {
+        ["status": statusSel.label, "health": healthFilter?.rawValue ?? "", "query": query,
+         "scopeKind": scopeKind, "scopeID": scopeID, "range": range.rawValue,
+         "sort": sort.rawValue, "grouping": grouping.rawValue, "board": showBoard ? "1" : "0"]
+    }
+
+    private func applyView(_ v: [String: String]) {
+        statusSel = PocStatusSel.allCases.first { $0.label == v["status"] } ?? .open
+        healthFilter = v["health"].flatMap(PocState.init(rawValue:))
+        query = v["query"] ?? ""
+        scopeKind = v["scopeKind"] ?? ""
+        scopeID = v["scopeID"] ?? ""
+        range = v["range"].flatMap(DateRange.init(rawValue:)) ?? .all
+        sort = v["sort"].flatMap(PocSort.init(rawValue:)) ?? .priority
+        grouping = v["grouping"].flatMap(PocGroup.init(rawValue:)) ?? .account
+        showBoard = v["board"] == "1"
+    }
+
     // MARK: Stats strip
 
     private var statsStrip: some View {
@@ -313,6 +333,7 @@ struct PocProjectList: View {
                 OrgProjectTreePicker(store: store, kind: $scopeKind, id: $scopeID,
                                      allLabel: "All accounts & projects")
                 filterMenu
+                SavedViewsMenu(surface: .pocs, capture: captureView, apply: applyView)
                 Picker("View", selection: $showBoard) {
                     Image(systemName: "list.bullet").tag(false).help("List")
                     Image(systemName: "rectangle.split.3x1").tag(true).help("Board")

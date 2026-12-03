@@ -221,6 +221,18 @@ struct GeneralPane: View {
                     .font(.caption).foregroundColor(.secondary)
             }
 
+            SettingsGroup("Saved Views") {
+                HStack {
+                    Text(settings.catalogSavedViews.isEmpty ? "None saved" : "Saved on Action Items and POC Tracker")
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Clear All", role: .destructive) { settings.catalogSavedViews = AppSettings.Default.catalogSavedViews }
+                        .disabled(settings.catalogSavedViews.isEmpty)
+                }
+                Text("Save a list's filters, grouping and sort from the bookmark menu on Catalog → Action Items or POC Tracker. Individual views are deleted from that menu.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+
             SettingsGroup("Action Items") {
                 HStack {
                     Text("My names")
