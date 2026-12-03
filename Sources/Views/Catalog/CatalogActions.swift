@@ -140,16 +140,23 @@ struct ActionItemsList: View {
 
     // MARK: Header
 
+    /// Headline counts; tapping a tile filters to it (tapping the selected one returns to Open).
+    private var summaryTiles: [SummaryTile] {
+        func tile(_ status: ActionStatus, _ value: Int, _ tint: Color, _ icon: String) -> SummaryTile {
+            SummaryTile(id: status.rawValue, label: status.rawValue, value: value, tint: tint, systemImage: icon,
+                        isSelected: filter.status == status,
+                        action: { filter.status = filter.status == status ? .open : status })
+        }
+        return [tile(.open, counts.open, .accentColor, "circle"),
+                tile(.overdue, counts.overdue, .red, "exclamationmark.circle.fill"),
+                tile(.dueSoon, counts.dueSoon, .orange, "clock.fill"),
+                tile(.done, counts.done, .green, "checkmark.circle.fill")]
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
+            SummaryStrip(tiles: summaryTiles)
             HStack(spacing: 10) {
-                Text("\(counts.open) open").font(.headline)
-                if counts.overdue > 0 {
-                    TintedPill(text: "\(counts.overdue) overdue", tint: .red, weight: .semibold, opacity: 0.16, hPad: 7, vPad: 2)
-                }
-                if counts.dueSoon > 0 {
-                    TintedPill(text: "\(counts.dueSoon) due soon", tint: .orange, weight: .semibold, opacity: 0.16, hPad: 7, vPad: 2)
-                }
                 Spacer()
                 EntitySearchBar(text: $filter.query, placeholder: "Search action items").frame(width: 190)
                 Button { Task { await scan() } } label: { Image(systemName: "arrow.clockwise") }

@@ -159,6 +159,51 @@ extension EntityRow where Accessory == EmptyView {
     }
 }
 
+/// One tile of a `SummaryStrip`.
+struct SummaryTile: Identifiable {
+    let id: String
+    let label: String
+    let value: Int
+    var tint: Color = .secondary
+    var systemImage: String?
+    var isSelected = false
+    var action: (() -> Void)?
+}
+
+/// A row of tappable headline numbers at the top of a list (Open / Overdue / Due soon …).
+/// A tile with an action doubles as a filter shortcut; the selected tile is outlined.
+struct SummaryStrip: View {
+    let tiles: [SummaryTile]
+
+    var body: some View {
+        HStack(spacing: CatalogTheme.Space.s) {
+            ForEach(tiles) { tile in
+                let shape = RoundedRectangle(cornerRadius: CatalogTheme.Radius.card, style: .continuous)
+                Button { tile.action?() } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            if let icon = tile.systemImage {
+                                Image(systemName: icon).font(.caption2).foregroundStyle(tile.tint)
+                            }
+                            Text(tile.label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Text("\(tile.value)").font(.title2.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(tile.value > 0 ? tile.tint : .secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, CatalogTheme.Space.m).padding(.vertical, CatalogTheme.Space.s)
+                    .background(shape.fill(tile.tint.opacity(tile.isSelected ? 0.14 : 0.06)))
+                    .overlay(shape.strokeBorder(tile.tint.opacity(tile.isSelected ? 0.5 : 0), lineWidth: 1))
+                    .contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .disabled(tile.action == nil)
+                .accessibilityLabel("\(tile.label), \(tile.value)")
+            }
+        }
+    }
+}
+
 /// A figure and its caption, for the stat strip under a record's title.
 struct RecordStat: Identifiable {
     let id = UUID()

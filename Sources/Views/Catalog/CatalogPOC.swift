@@ -117,6 +117,7 @@ struct PocProjectList: View {
     @State private var scopeID = ""
     @State private var range: DateRange = .all           // by last activity OR deadline
     @State private var sort: PocSort = .priority
+    @State private var showBoard = false
     @State private var grouping: PocGroup = .account
     @State private var expanded: Set<String> = []          // open group keys
     @State private var expandedProjects: Set<String> = []  // POC rows showing linked notes
@@ -255,6 +256,8 @@ struct PocProjectList: View {
                     } else if sorted.isEmpty {
                         ContentUnavailableView("No POCs match", systemImage: "line.3.horizontal.decrease.circle",
                             description: Text("Adjust the filters or range to see more."))
+                    } else if showBoard {
+                        PocBoard(rows: sorted, selID: $selID)
                     } else {
                         list
                     }
@@ -310,6 +313,11 @@ struct PocProjectList: View {
                 OrgProjectTreePicker(store: store, kind: $scopeKind, id: $scopeID,
                                      allLabel: "All accounts & projects")
                 filterMenu
+                Picker("View", selection: $showBoard) {
+                    Image(systemName: "list.bullet").tag(false).help("List")
+                    Image(systemName: "rectangle.split.3x1").tag(true).help("Board")
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
                 exportMenu
                 Button { showNewPoc = true } label: { Image(systemName: "plus") }
                     .buttonStyle(.borderless).help("New POC")
