@@ -110,6 +110,7 @@ struct OpenQuestionsList: View {
                 }
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .task { await scan() }
     }
 

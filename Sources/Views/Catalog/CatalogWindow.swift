@@ -159,6 +159,7 @@ struct CatalogView: View {
     @State private var askNonce = 0
     @State private var showPalette = false
     @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var pocBoard = false
     @State private var graphLens: GraphLens = .tree
     private var anyFilter: Bool { !(fOrg.isEmpty && fProject.isEmpty && fTag.isEmpty && fPerson.isEmpty) || fUnassigned || fMissing }
     private var canAsk: Bool { !AppSettings.shared.localOnlyMode && KeychainService.groqAPIKey() != nil }
@@ -203,7 +204,7 @@ struct CatalogView: View {
     }
 
     /// Sections that fill the content column and want no detail pane.
-    private var wideCanvas: Bool { section == .dashboard || section == .questions || section == .actions || section == .reports || section == .recordings }
+    private var wideCanvas: Bool { section == .dashboard || section == .questions || section == .actions || section == .reports || section == .recordings || (section == .poc && pocBoard) }
     /// Master lists that carry a filter/sort toolbar and so want a wider column.
     private var wideMaster: Bool { section == .poc || section == .radar || (section == .map && graphLens == .tree) }
     /// The Network graph needs room to breathe: a wide content column with its
@@ -386,7 +387,7 @@ struct CatalogView: View {
             }
             .animation(.easeInOut(duration: 0.15), value: graphLens)
         } else if section == .poc {
-            PocProjectList(store: store, selID: $selID)
+            PocProjectList(store: store, selID: $selID, showBoard: $pocBoard)
         } else if section == .actions {
             ActionItemsList(store: store)
         } else if section == .questions {
