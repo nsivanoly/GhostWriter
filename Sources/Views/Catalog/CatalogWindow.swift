@@ -31,6 +31,13 @@ final class CatalogWindowController: NSWindowController {
 
 // MARK: Sections
 
+/// The two lenses on the Catalog graph: a collapsible tree, or the relationship network.
+enum GraphLens: String, CaseIterable, Identifiable {
+    case tree = "Tree", network = "Network"
+    var id: String { rawValue }
+    var icon: String { self == .tree ? "list.bullet.indent" : "network" }
+}
+
 enum CatalogSection: String, CaseIterable, Identifiable {
     // Declared in sidebar order so the enum and `sidebarGroups` can't drift:
     // Overview (where do I stand), then Records (everything captured), then
@@ -47,8 +54,7 @@ enum CatalogSection: String, CaseIterable, Identifiable {
     case poc           = "POC Tracker"
     case reports       = "Reports"
     case radar         = "Keyword Radar"
-    case map           = "Map"
-    case network       = "Network"
+    case map           = "Graph"      // Tree and Network lenses on one surface (`GraphLens`)
     var id: String { rawValue }
 
     /// Sidebar layout, grouped by what you are doing:
@@ -63,13 +69,13 @@ enum CatalogSection: String, CaseIterable, Identifiable {
         ("Records",  [.notes, .recordings, .organisations, .projects, .people, .tags]),
         ("Work",     [.actions, .questions, .poc]),
         ("Insights", [.reports, .radar]),
-        ("Explore",  [.map, .network]),
+        ("Explore",  [.map]),
     ]
 
     var singular: String {
         switch self {
         case .dashboard:     return "Dashboard"
-        case .map, .network: return "Item"
+        case .map:           return "Item"
         case .organisations: return "Organisation"
         case .people:        return "Person"
         case .projects:      return "Project"
@@ -87,7 +93,6 @@ enum CatalogSection: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard:     return "square.grid.2x2.fill"
         case .map:           return "point.3.filled.connected.trianglepath.dotted"
-        case .network:       return "network"
         case .organisations: return "building.2"
         case .people:        return "person.2"
         case .projects:      return "folder"
@@ -105,7 +110,6 @@ enum CatalogSection: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard:     return .accentColor
         case .map:           return .purple
-        case .network:       return .gray
         case .organisations: return .blue
         case .people:        return .teal
         case .projects:      return .orange
@@ -155,6 +159,7 @@ struct CatalogView: View {
     @State private var askNonce = 0
     @State private var showPalette = false
     @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var graphLens: GraphLens = .tree
     private var anyFilter: Bool { !(fOrg.isEmpty && fProject.isEmpty && fTag.isEmpty && fPerson.isEmpty) || fUnassigned || fMissing }
     private var canAsk: Bool { !AppSettings.shared.localOnlyMode && KeychainService.groqAPIKey() != nil }
 
@@ -182,7 +187,7 @@ struct CatalogView: View {
     private func count(_ s: CatalogSection) -> Int {
         switch s {
         case .dashboard:     return 0
-        case .map, .network: return 0
+        case .map:           return 0
         case .organisations: return store.doc.orgs.count
         case .people:        return store.doc.people.count
         case .projects:      return store.doc.projects.count
@@ -200,10 +205,10 @@ struct CatalogView: View {
     /// Sections that fill the content column and want no detail pane.
     private var wideCanvas: Bool { section == .dashboard || section == .questions || section == .actions || section == .reports || section == .recordings }
     /// Master lists that carry a filter/sort toolbar and so want a wider column.
-    private var wideMaster: Bool { section == .poc || section == .radar || section == .map }
+    private var wideMaster: Bool { section == .poc || section == .radar || (section == .map && graphLens == .tree) }
     /// The Network graph needs room to breathe: a wide content column with its
     /// editor still in the detail pane.
-    private var wideGraph: Bool { section == .network }
+    private var wideGraph: Bool { section == .map && graphLens == .network }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -303,12 +308,12 @@ struct CatalogView: View {
 
     /// The inspector's content for the current section (non-wide sections only).
     @ViewBuilder private var detailBody: some View {
-        if section == .map || section == .network {
+        if section == .map {
             if let sec = mapSection, let id = mapID {
                 EntityEditorView(store: store, section: sec, id: id) { mapID = nil }
                     .id(id)
                     .frame(minWidth: 340)
-            } else if section == .network {
+            } else if graphLens == .network {
                 ContentUnavailableView("Catalog network", systemImage: "network",
                                        description: Text("Click any node to open it here. Double-click to focus on it, or shift-click a second node to trace how they connect."))
             } else {
@@ -363,11 +368,23 @@ struct CatalogView: View {
         } else if section == .radar {
             RadarTermList(store: store, model: radarModel, selID: $selID)
         } else if section == .map {
-            MapTree(store: store) { sec, id in mapSection = sec; mapID = id }
-        } else if section == .network {
-            CatalogNetworkView(store: store,
-                               onSelect: { sec, id in mapSection = sec; mapID = id },
-                               onOpenNote: { id in if let n = store.note(id: id) { openNote(n) } })
+            VStack(spacing: 0) {
+                Picker("Lens", selection: $graphLens) {
+                    ForEach(GraphLens.allCases) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .padding(.vertical, CatalogTheme.Space.s)
+                .accessibilityLabel("Graph lens")
+                Divider()
+                if graphLens == .tree {
+                    MapTree(store: store) { sec, id in mapSection = sec; mapID = id }
+                } else {
+                    CatalogNetworkView(store: store,
+                                       onSelect: { sec, id in mapSection = sec; mapID = id },
+                                       onOpenNote: { id in if let n = store.note(id: id) { openNote(n) } })
+                }
+            }
+            .animation(.easeInOut(duration: 0.15), value: graphLens)
         } else if section == .poc {
             PocProjectList(store: store, selID: $selID)
         } else if section == .actions {
