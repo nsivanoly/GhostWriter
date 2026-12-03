@@ -260,7 +260,7 @@ private struct KPIStrip: View {
                 }
                 ForEach(pipeline, id: \.0) { cur, cents in
                     KPITile(icon: "dollarsign.circle.fill", tint: .indigo,
-                            value: Self.money(cents, cur), label: "Open pipeline (\(cur))",
+                            value: catalogMoney(cents, cur), label: "Open pipeline (\(cur))",
                             action: { open(.projects) })
                 }
                 KPITile(icon: "doc.text.fill", tint: .gray,
@@ -270,13 +270,6 @@ private struct KPIStrip: View {
         }
     }
 
-    static func money(_ cents: Int, _ currency: String) -> String {
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.currencyCode = currency
-        f.maximumFractionDigits = 0
-        return f.string(from: NSNumber(value: Double(cents) / 100)) ?? "\(cents / 100)"
-    }
 }
 
 private struct KPITile: View {

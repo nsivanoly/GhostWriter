@@ -702,7 +702,24 @@ struct NoteLinkEditor: View {
         return rows
     }
 
+    private var header: some View {
+        let n = current
+        var chips: [(String, Color)] = []
+        if !store.fileExists(n) { chips.append(("File missing", .red)) }
+        else if store.isUnassigned(n) { chips.append(("Unassigned", .orange)) }
+        return RecordHeader(
+            title: n.title,
+            subtitle: n.date.map { $0.formatted(date: .complete, time: .shortened) },
+            tint: CatalogSection.notes.tint, square: true,
+            stats: [RecordStat(value: "\(n.personIDs.count)", label: "people"),
+                    RecordStat(value: "\(n.tagIDs.count)", label: "tags"),
+                    RecordStat(value: "\(store.effectiveProjectIDs(of: n).count)", label: "projects")],
+            chips: { ForEach(chips, id: \.0) { StatusChip(text: $0.0, tint: $0.1) } })
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+        header
         Form {
             Section {
                 Button { openNote(note) } label: { Label("Open note", systemImage: "arrow.up.forward.app") }
@@ -872,6 +889,7 @@ struct NoteLinkEditor: View {
             NoteActionItemsSection(url: store.url(of: current))
         }
         .formStyle(.grouped)
+        }
         .navigationTitle(current.title)
         .onAppear { titleDraft = current.title; loadMeetingType() }
         .onDisappear(perform: commitTitle)

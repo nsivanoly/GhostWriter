@@ -102,3 +102,122 @@ struct InspectorContainer<Content: View>: View {
         .background(.background)
     }
 }
+
+// MARK: Monogram & record header
+
+/// A circular initial in a tint — the visual identity of an organisation, project or person
+/// when there is no logo or photo.
+struct Monogram: View {
+    let text: String
+    var tint: Color = .accentColor
+    var size: CGFloat = 28
+    var square = false
+
+    private var initials: String {
+        let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        let letters = words.prefix(2).compactMap { $0.first }
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+
+    var body: some View {
+        let shape: AnyShape = square ? AnyShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)) : AnyShape(Circle())
+        return Text(initials)
+            .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.16), in: shape)
+    }
+}
+
+/// One line in a list: identity, title, a quiet subtitle, and an optional trailing accessory.
+struct EntityRow<Accessory: View>: View {
+    let title: String
+    var subtitle: String?
+    var tint: Color = .accentColor
+    var square = false
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Monogram(text: title, tint: tint, size: 28, square: square)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            accessory()
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+extension EntityRow where Accessory == EmptyView {
+    init(title: String, subtitle: String? = nil, tint: Color = .accentColor, square: Bool = false) {
+        self.init(title: title, subtitle: subtitle, tint: tint, square: square, accessory: { EmptyView() })
+    }
+}
+
+/// A figure and its caption, for the stat strip under a record's title.
+struct RecordStat: Identifiable {
+    let id = UUID()
+    let value: String
+    let label: String
+}
+
+/// The shared top of an organisation, project, person or note page: identity, title, a line of
+/// chips (relationship, stage, type) and a strip of numbers. The editable form sits beneath it.
+struct RecordHeader<Chips: View>: View {
+    let title: String
+    var subtitle: String?
+    var tint: Color = .accentColor
+    var square = false
+    var stats: [RecordStat] = []
+    @ViewBuilder var chips: () -> Chips
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CatalogTheme.Space.m) {
+            HStack(alignment: .center, spacing: CatalogTheme.Space.m) {
+                Monogram(text: title, tint: tint, size: 52, square: square)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title.isEmpty ? "Untitled" : title)
+                        .font(.title2.weight(.semibold)).lineLimit(2)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    HStack(spacing: 6) { chips() }
+                }
+                Spacer(minLength: 0)
+            }
+            if !stats.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(Array(stats.enumerated()), id: \.element.id) { i, stat in
+                        if i > 0 { Divider().frame(height: 26) }
+                        VStack(spacing: 1) {
+                            Text(stat.value).font(.title3.weight(.semibold)).monospacedDigit()
+                            Text(stat.label).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.vertical, CatalogTheme.Space.s)
+                .background(RoundedRectangle(cornerRadius: CatalogTheme.Radius.card, style: .continuous)
+                    .fill(Color.primary.opacity(0.04)))
+            }
+        }
+        .padding(.horizontal, CatalogTheme.Space.l).padding(.top, CatalogTheme.Space.l).padding(.bottom, CatalogTheme.Space.s)
+    }
+}
+
+extension RecordHeader where Chips == EmptyView {
+    init(title: String, subtitle: String? = nil, tint: Color = .accentColor, square: Bool = false, stats: [RecordStat] = []) {
+        self.init(title: title, subtitle: subtitle, tint: tint, square: square, stats: stats, chips: { EmptyView() })
+    }
+}
+
+/// Short "3 Dec" / "2 weeks ago" text for a record's most recent activity.
+func catalogRecency(_ date: Date?) -> String {
+    guard let date else { return "—" }
+    return date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+}
