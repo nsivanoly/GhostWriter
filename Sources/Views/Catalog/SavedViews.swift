@@ -16,7 +16,7 @@ struct SavedView: Codable, Identifiable, Equatable {
 
 /// Which list a saved view belongs to (its storage key).
 enum SavedViewSurface: String {
-    case actions, pocs
+    case actions, pocs, recordings
 }
 
 enum SavedViewStore {
