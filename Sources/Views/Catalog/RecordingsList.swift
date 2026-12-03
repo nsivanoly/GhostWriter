@@ -104,22 +104,32 @@ struct RecordingsList: View {
 
     // MARK: Actions
 
-    /// Enumerate `<notes>/Audio/` (recursively) for `.m4a` files, newest first,
-    /// each resolved to its note by filename stem.
+    /// Enumerate `<notes>/Audio/` (recursively) for audio files, newest first, each resolved to
+    /// its note: by the note's `gw_audio` front-matter first (the real link — it survives a
+    /// renamed note or an imported file), then by matching filename stem.
     private func reload() {
+        let byAudio = notesByLinkedAudio()
         recordings = store.audioRecordings().map { url in
             let vals = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             return Rec(
                 url: url,
                 date: vals?.contentModificationDate ?? .distantPast,
                 size: Int64(vals?.fileSize ?? 0),
-                note: linkedNote(for: url))
+                note: byAudio[url.standardizedFileURL.path] ?? linkedNote(forStem: url))
         }.sorted { $0.date > $1.date }
     }
 
-    /// The catalog note a recording belongs to — a note file with the same
-    /// filename stem (how a live meeting names its recording).
-    private func linkedNote(for audioURL: URL) -> CatalogNote? {
+    /// Notes keyed by the (standardised) path of the recording their `gw_audio` field names.
+    private func notesByLinkedAudio() -> [String: CatalogNote] {
+        var map: [String: CatalogNote] = [:]
+        for note in store.doc.notes {
+            if let audio = store.audioURL(of: note) { map[audio.standardizedFileURL.path] = note }
+        }
+        return map
+    }
+
+    /// Fallback link: a note file with the same filename stem (how a live meeting names its recording).
+    private func linkedNote(forStem audioURL: URL) -> CatalogNote? {
         let stem = audioURL.deletingPathExtension().lastPathComponent
         return store.doc.notes.first {
             URL(fileURLWithPath: $0.filePath).deletingPathExtension().lastPathComponent == stem
